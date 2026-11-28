@@ -100,5 +100,16 @@
     "@paper-design/shaders": "0.0.82",
     "better-sqlite3": "^13.0.3"
   },
+  "overrides": {
+    "@electron/asar": {
+      "minimatch": "11.0.1"
+    },
+    "@electron/universal": {
+      "minimatch": "11.0.1"
+    },
+    "app-builder-lib": {
+      "minimatch": "11.0.1"
+    }
+  },
   "packageManager": "npm@10.9.2"
 }
