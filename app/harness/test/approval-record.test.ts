@@ -19,7 +19,8 @@ test('signing key is created once, 32 bytes, readable only by the owner', () => 
   assert.equal(key.length, 32);
   const file = path.join(home, approvals.KEY_FILE);
   assert.equal(fs.readFileSync(file, 'utf8').trim(), key.toString('hex'));
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  // Windows has no POSIX mode bits: chmod cannot produce 0o600 there
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   assert.deepEqual(approvals.signingKey(home), key);
 });
 

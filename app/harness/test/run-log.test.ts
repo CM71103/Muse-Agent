@@ -15,7 +15,7 @@ test('file tools are noted once, project-relative inside and absolute outside', 
   runLog.recordFile(touched, 'read_file', CWD, path.join(path.sep, 'etc', 'hosts'));
   runLog.recordFile(touched, 'list_dir', CWD, path.join(CWD, 'src'));
 
-  assert.deepEqual(touched.read, ['src/app.js', 'README.md', '/etc/hosts']);
+  assert.deepEqual(touched.read, ['src/app.js', 'README.md', path.join(path.sep, 'etc', 'hosts')]);
   assert.deepEqual(touched.written, [{ path: 'src/app.js', hash: null }]);
 });
 
