@@ -28,7 +28,7 @@ process.on('unhandledRejection', (e) => {
 // app/main/index.js - Electron main. Thin shell, nanoMuse-style:
 // window + native menus minimal, agent runs in-process (renderer drives it over preload).
 
-const { app, BrowserWindow, WebContentsView, Menu, dialog, shell, safeStorage, Tray, nativeImage, Notification, powerMonitor, protocol, net, session, clipboard } = require('electron');
+const { app, BrowserWindow, WebContentsView, Menu, dialog, shell, safeStorage, Tray, nativeImage, Notification, powerMonitor, protocol, net, session, clipboard, ipcMain } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('node:url');
 const fs = require('fs');
@@ -783,7 +783,10 @@ app.on('window-all-closed', () => {
 });
 
 // ---- ipc surface (registered in preload) ----
-const { ipcMain } = require('electron');
+// ipcMain is declared with the electron imports at the top of this file: a
+// declaration down here left every handler above it in the temporal dead zone,
+// which killed module load at the first ipcMain.handle and left the whole app
+// with 'No handler registered' errors.
 let sandboxService = null;
 const windowsService = require('./windows-service.ts').createWindowsService({
   ipcMain, requireTrusted,
