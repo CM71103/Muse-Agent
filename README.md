@@ -93,7 +93,7 @@ Make a plan for adding search to this application before editing files.
 | **Commands** | Run shell commands and inspect the output, the status and the duration. |
 | **Your data** | Register SQLite databases as read-only sources; the agent explores schemas and runs capped single SELECTs. |
 | **Dashboards** | Ask in plain English. One SQL query per chart, re-run every time the dashboard opens. Bar, line, area, pie, stat, table. |
-| **Visual pages** | Ask for a diagram, comparison, review or recap. Muse writes one self-contained HTML page and checks its own layout in a browser, instead of ASCII art. |
+| **Visual pages** | Ask an explanatory question and Muse renders the answer as one self-contained interactive page — live in the chat, never a file to hunt for. |
 | **Your voice** | On first run Muse reads the AI conversations already on your machine and learns the shape of the answers you accept. Style metrics only, never the content. |
 | **Research** | Search Semantic Scholar, OpenAlex and arXiv, read the papers that matter, and record every source against the claim it supports. |
 | **Full briefs** | `/research <topic>` runs plan, search, read, draft, review, revise, and leaves a cited brief plus its citation map on disk. |
@@ -101,7 +101,8 @@ Make a plan for adding search to this application before editing files.
 | **Models** | Search what your endpoint serves, choose which models are visible in chat, switch from the composer. |
 | **Subagents** | Delegate a self-contained task and follow it in its own card, with its own status and result. |
 | **Memory** | Project-scoped SQLite memory with embeddings, evidence versions, quarantine and grading. |
-| **MCP** | Connect stdio MCP servers and their tools become available to the agent. |
+| **MCP** | One-click presets (Filesystem, GitHub, PostgreSQL, SQLite, Browser, Memory), an import from Claude Desktop's config, or any stdio server by hand. |
+| **Runs** | Tools run in parallel when they do not conflict. Every run keeps a receipt: the files it touched, the tokens, the duration and the approval record. |
 | **Control** | Permission modes, approval requests, a real Stop button, and a queue you can reorder or cancel. |
 | **Undo** | Every run snapshots the files it touches. One action restores them, skipping anything you edited afterwards. |
 | **Attachments** | Drop a PDF or an image. Text is extracted locally, and pixels are sent only when the model can see them. |
@@ -181,6 +182,8 @@ Embeddings use the chat endpoint and the chat key by default. Set a different en
 
 On first run Muse looks for AI conversations that already exist on your machine: a ChatGPT data export (`conversations.json`), ChatGPT caches, Claude Code transcripts (`~/.claude/projects`), Codex rollouts (`~/.codex/sessions`), Cline transcripts (`~/.cline/data/sessions`) and Muse's own sessions. It measures the answers you **accepted** against your average answer, and writes the difference into `~/.muse-agent/voice.md` as explicit rules.
 
+You can also hand it a ChatGPT export directly: drop the original `ChatGPT.zip`, an extracted export folder, or a single exported chat anywhere into Downloads, Documents or Desktop (two levels deep is fine), then press **Learn my style**. A source counts once it holds at least five messages.
+
 The scan runs in a worker thread, so the window never freezes, and the rail shows what is known (for example `5,767 messages · 21 liked`). Where the liked answers disagree with your average, the liked answers win.
 
 **Learn my style** in the sidebar (also in the command palette) re-reads every local chat, finds the accepted answers and rewrites the guide. The analysis is local and the guide stores style metrics and rules only: never quotes, topics or conversation content.
@@ -225,7 +228,9 @@ Ask in plain English: *make a dashboard of orders by region with a bar chart and
 
 ### Visual pages
 
-For anything a reader should grasp at a glance, Muse writes one self-contained HTML page: diagrams, comparisons, data tables, replays. The layout is checked in a real browser before the page is handed over, and the source sits beside the project files so it can be revised.
+For anything a reader should grasp at a glance — a mechanism, a comparison, an attack path, a data table — Muse renders one self-contained HTML page **inside the chat**: steppers you can play or scrub, pick widgets you can answer, and an in-app full viewer behind **open**. Nothing redirects to a browser, and every page stays browsable in the **Pages** view across sessions.
+
+The page is checked in a real browser before it is kept: text overlap, unreadable labels, sideways scrolling, and diagram shapes that lost the style contract are caught by name, and a page with unfilled shapes is not written at all. The source sits beside the project files so it can be revised and re-rendered.
 
 ### Research briefs
 
@@ -367,7 +372,7 @@ The packaged app seeds its configuration from the bundled template on first run.
 
 ### MCP servers
 
-**Settings → Integrations** adds a stdio server with its command, arguments and environment. Its tools appear as `mcp__<server>__<tool>` and follow the active permission mode. External servers run their own code: use the ones you trust.
+**Settings → Integrations** adds a stdio server with its command, arguments and environment. One-click presets fill the form for the common servers (Filesystem, GitHub, PostgreSQL, SQLite, Browser, Memory), and **Import from Claude Desktop** reads your existing `claude_desktop_config.json`. Its tools appear as `mcp__<server>__<tool>` and follow the active permission mode. External servers run their own code: use the ones you trust.
 
 ### Command-line agent
 
