@@ -1611,6 +1611,17 @@ function addDashboardChip(result) {
 // the render checked, and its first contact sheet as the preview.
 // Visual pages open INSIDE the app: the chat shows them live and this overlay
 // is an in-app viewer. Nothing here hands a page to an external browser.
+// Visual pages run as sandboxed iframes with an opaque origin; this CSP is
+// the belt to those suspenders: the page's own inline script and styles keep
+// working (steppers, pick widgets), but scripts get no network egress and
+// forms cannot post anywhere. Injected as a <meta> into the served copy.
+const VISUAL_PAGE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'";
+function withPageCsp(html) {
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${VISUAL_PAGE_CSP}">`;
+  const m = /<head[^>]*>/i.exec(String(html || ''));
+  return m ? html.slice(0, m.index + m[0].length) + meta + html.slice(m.index + m[0].length) : meta + html;
+}
+
 function openVisualInApp(pathStr) {
   const r = window.muse?.visualRead?.(pathStr);
   if (!r || typeof r.then !== 'function') { addSysNote('visual pages cannot be shown in this window', true); return; }
@@ -1643,7 +1654,7 @@ function openVisualInApp(pathStr) {
       ov._frame = frame;
     }
     ov.querySelector('#visual-overlay-title').textContent = String(pathStr || '').split(/[\\/]/).pop();
-    ov._frame.srcdoc = res.html;
+    ov._frame.srcdoc = withPageCsp(res.html);
     ov.focus();
   });
 }
@@ -1684,7 +1695,7 @@ function addVisualPageChip(result) {
   // the page renders live in the chat; the contact sheet is only the fallback
   const sheet = (result.images || [])[0];
   window.muse?.visualRead?.(result.path).then((r) => {
-    if (r && r.ok && typeof r.html === 'string') { frame.srcdoc = r.html; return; }
+    if (r && r.ok && typeof r.html === 'string') { frame.srcdoc = withPageCsp(r.html); return; }
     if (sheet && sheet.data) {
       const img = document.createElement('img');
       img.src = `data:${sheet.mimeType || 'image/png'};base64,${sheet.data}`;
@@ -4087,13 +4098,16 @@ $('btn-nav-customize')?.addEventListener('click', () => { openSettings('workspac
 $('composer-project')?.addEventListener('click', () => $('btn-project')?.click());
 
 /* MCP quick add: presets fill the form so nobody hand-types npx lines. */
+// Pinned versions: an unpinned `npx pkg` pulls whatever is newest at every
+// start — a compromised npm release becomes code execution on next launch.
+// (The SQLite preset is gone: the package left the registry, and Muse's own
+// registered data sources cover it without a third-party server.)
 const MCP_PRESETS = [
-  ['Filesystem', 'docs', 'npx', '-y @modelcontextprotocol/server-filesystem D:/projects', ''],
-  ['GitHub', 'github', 'npx', '-y @modelcontextprotocol/server-github', 'GITHUB_TOKEN=your token'],
-  ['PostgreSQL', 'postgres', 'npx', '-y @modelcontextprotocol/server-postgres postgresql://localhost/db', ''],
-  ['SQLite', 'sqlite', 'npx', '-y @modelcontextprotocol/server-sqlite ./data.db', ''],
-  ['Browser', 'browser', 'npx', '-y @modelcontextprotocol/server-puppeteer', ''],
-  ['Memory', 'memory', 'npx', '-y @modelcontextprotocol/server-memory', ''],
+  ['Filesystem', 'docs', 'npx', '-y @modelcontextprotocol/server-filesystem@2.4.1 D:/projects', ''],
+  ['GitHub', 'github', 'npx', '-y @modelcontextprotocol/server-github@2025.4.8', 'GITHUB_TOKEN=your token'],
+  ['PostgreSQL', 'postgres', 'npx', '-y @modelcontextprotocol/server-postgres@0.6.2 postgresql://localhost/db', ''],
+  ['Browser', 'browser', 'npx', '-y @modelcontextprotocol/server-puppeteer@2025.5.12', ''],
+  ['Memory', 'memory', 'npx', '-y @modelcontextprotocol/server-memory@2.2.2', ''],
 ];
 const presetWrap = $('mcp-presets');
 if (presetWrap) {
