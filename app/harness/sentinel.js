@@ -13,12 +13,36 @@
 //     - deny_rules match -> deny, first, before anything else
 //     - unknown tool names -> deny (fail closed)
 //     - reads outside granted scope -> ask except in explicit auto mode
+//     - high-risk shell commands (deletion, system changes, pipe-to-shell)
+//       ask even in auto mode: "auto" is not consent for destruction
 //   READ tools (read_file, list_dir) are allowed inside granted scopes
 //   without approval in all modes; outside scope they ask.
 // A grant is { root } (absolute path). Grants live for the session and are
 // cleared on reset.
 
 const MODES = ['ask', 'accept_edits', 'plan', 'auto'];
+
+// High-risk shell patterns that always ask, even in auto mode: recursive or
+// forced deletion, disk/system/registry changes, service and power actions,
+// and pipes that execute fetched text (curl ... | sh). Ordinary work runs
+// unprompted in auto; these classes show the exact command to a human first.
+const HIGH_RISK_SHELL = [
+  /\brm\s+-[a-z]*r[a-z]*|\brm\s+--recursive/i,          // rm -r / -rf / -fr / --recursive
+  /\b(del|erase)\b[^&|\n]*\/s\b/i,                        // del /s (recursive)
+  /\b(rd|rmdir)\b[^&|\n]*\/s\b/i,                        // rd /s
+  /\bremove-item\b[^&|\n]*(-|--)(recurse|force\s+-r\b)/i, // Remove-Item -Recurse
+  /\bformat\s+[a-z]:|\b(mkfs(\.\w+)?|diskpart|bcdedit)\b/i, // disk/system
+  /\breg(\.exe)?\s+(add|delete)\b/i,                     // registry writes
+  /\bsc(\.exe)?\s+(create|delete|config)\b/i,            // service changes
+  /\bschtasks\b[^&|\n]*\/(create|delete|change)/i,       // persistence
+  /\b(shutdown|reboot|poweroff)\b/i,                     // power
+  /\bchmod\s+(-[a-z]+\s+)*(777|a\+rwx)\b/i,             // world-writable
+  /\bicacls\b[^&|\n]*\/grant\b/i,                       // ACL grants
+  /(\|\||\|)\s*(sh|bash|zsh|dash|ksh|iex|invoke-expression|powershell(\.exe)?|pwsh|python[0-9.]*)\b/i, // pipe-to-shell
+];
+function highRiskShell(command) {
+  return HIGH_RISK_SHELL.some((re) => re.test(command));
+}
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -187,6 +211,12 @@ class Sentinel {
       return { decision: 'deny', reason: `unknown tool "${request.tool}" (fail closed)` };
     }
     if (this.mode === 'auto') {
+      // -- INVARIANT 2: high-risk commands ask even in auto mode. "Auto"
+      // accepts ordinary work without prompts; it is not consent for
+      // destruction, system changes or install-to-exec pipelines.
+      if (request.tool === 'shell' && highRiskShell(String((request.args && request.args.command) || ''))) {
+        return { decision: 'ask', reason: 'high-risk command pattern (deletion, system change or pipe-to-shell): confirms even in auto mode' };
+      }
       return { decision: 'allow', reason: 'auto mode: tools are authorized without approval prompts' };
     }
     if (isDesktopRead) {

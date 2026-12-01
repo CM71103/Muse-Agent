@@ -102,7 +102,7 @@ function mkShellTool() {
     name: 'shell',
     description: 'Run a shell command. On Windows uses cmd.exe /d /s /c, elsewhere /bin/sh -c. ' +
       'For PowerShell syntax invoke powershell.exe -NoProfile -NonInteractive -Command. ' +
-      'Commands run with your user permissions. Approval follows the active permission mode; Auto runs without prompts. Sentinel deny rules still apply.',
+      'Commands run with your user permissions. Approval follows the active permission mode; Auto runs without prompts, except high-risk patterns (deletion, system changes, pipe-to-shell) which always confirm. Sentinel deny rules still apply.',
     parameters: {
       type: 'object',
       properties: {

