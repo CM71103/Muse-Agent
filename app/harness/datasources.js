@@ -113,7 +113,10 @@ function sqliteTables(conn) {
     return tables.slice(0, 200).map(t => {
       let columns = [];
       try {
-        columns = db.prepare(`PRAGMA table_info(${JSON.stringify(t.name)})`).all()
+        // SQLite identifiers have no backslash escapes: doubling the quote is
+        // the dialect's own escaping (JSON.stringify is not it).
+        const ident = '"' + String(t.name).replace(/"/g, '""') + '"';
+        columns = db.prepare(`PRAGMA table_info(${ident})`).all()
           .map(c => ({ name: c.name, type: c.type || '', pk: !!c.pk }));
       } catch { /* virtual tables may refuse pragma — name only */ }
       return { name: t.name, columns };

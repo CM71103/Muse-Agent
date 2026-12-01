@@ -48,6 +48,22 @@ test('read-only refusal survives the worker boundary with its code', async () =>
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('hostile table names are quoted for SQLite, not JSON', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-sqlite-ident-'));
+  const file = path.join(dir, 't.db');
+  const evil = 'x" ); SELECT 1;--';
+  const db = new Database(file);
+  db.exec('CREATE TABLE "' + evil.replace(/"/g, '""') + '" (a TEXT)');
+  db.close();
+  try {
+    const conn = { config: { file } };
+    const tables = await ds.sqliteTablesAsync(conn);
+    const hit = tables.find((t) => t.name === evil);
+    assert.ok(hit, 'hostile-named table must be listed');
+    assert.deepEqual(hit.columns.map((c) => c.name), ['a']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('a slow query runs off-thread: the caller keeps ticking while it works', async () => {
   const { dir, file } = tempDb();
   try {
