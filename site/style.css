@@ -78,12 +78,9 @@ p { max-width: var(--measure); margin: 0 0 16px; }
 
 .feature { display: grid; grid-template-columns: 1.3fr 1fr; gap: 48px; align-items: center; padding: 96px 0 48px; }
 
-.memory { padding: 48px 0; border-top: 1px solid var(--hair); }
-.memory p { font-size: 19px; }
 
 .makes { padding: 48px 0 72px; }
 .gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 32px; }
-.also { margin-top: 32px; }
 .gallery figure { margin: 0; }
 .gallery img { border: 1px solid var(--hair); border-radius: 12px; }
 .gallery figcaption { font-size: 15px; color: var(--muted); margin-top: 12px; }
@@ -109,3 +106,20 @@ p { max-width: var(--measure); margin: 0 0 16px; }
   .top nav { gap: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+.lead2 { font-size: 19px; }
+.facts.wide { margin-top: 24px; }
+.facts.wide div { grid-template-columns: 7em 1fr; }
+.facts.wide dd { max-width: 72ch; }
+.flip { grid-template-columns: 1fr 1.3fr; align-items: start; }
+.plain { padding-left: 1.2em; margin: 0 0 16px; max-width: var(--measure); }
+.plain li { margin-bottom: 8px; }
+.pages { padding: 48px 0; border-top: 1px solid var(--hair); }
+.gallery .also p { font-size: 15px; }
+@media (max-width: 860px) {
+  .flip { grid-template-columns: 1fr; }
+  .flip figure { order: -1; }
+}
+@media (max-width: 480px) {
+  .facts.wide div { grid-template-columns: 1fr; }
+}

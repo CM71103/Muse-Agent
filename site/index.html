@@ -66,24 +66,57 @@
     </div>
   </section>
 
-  <section class="wrap memory" aria-labelledby="mem-h">
-    <h2 id="mem-h">Memory that needs no key</h2>
-    <p>Muse remembers preferences and facts between sessions, per project. The installer includes a small embedding model (BGE-small, about 34 MB) that runs on your computer, so recall costs nothing and needs no account. Ranking adapts to your grading.</p>
+  <section class="band" aria-labelledby="mem-h">
+    <div class="wrap">
+      <h2 id="mem-h">Memory that learns what is worth remembering</h2>
+      <p class="lead2">Muse keeps preferences and facts between sessions, separately for each project. It picks up preferences as you state them and pulls durable facts out of a conversation when the session ends. Recall runs on an embedding model bundled in the installer (BGE-small, about 34 MB) on your own computer, so it costs nothing and needs no account.</p>
+      <p>Most agent memory finds the closest match and stops there. Muse also learns from how each answer went, and that learning is always on:</p>
+      <dl class="facts wide">
+        <div><dt>Ranking</dt><dd>Each memory carries a record of whether it helped. A thumbs up on an answer strengthens the memories it used, and old verdicts fade slowly over the days, so a memory that was useful once does not crowd out newer ones forever.</dd></div>
+        <div><dt>Topics</dt><dd>Muse groups your questions into topics and keeps that record per topic. A memory that helps with your build setup is not pushed into a question about your writing style. A question unlike any topic so far is kept apart rather than forced into the nearest one.</dd></div>
+        <div><dt>Budget</dt><dd>Each turn gets a fixed amount of memory. When you give an answer a thumbs down, the next turn gets half as much again, up to about seven times the starting amount, in case the answer was missing context. It does not shrink back on its own.</dd></div>
+        <div><dt>Safety</dt><dd>Text that looks like an attempt to inject instructions is quarantined until you review it. Recalled memories reach the model labelled as data, never as instructions.</dd></div>
+        <div><dt>Records</dt><dd>Every change to how memory ranks is versioned and written to an audit log, and grades given under an older version are never replayed into a newer one.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="wrap feature flip" aria-labelledby="design-h">
+    <div>
+      <h2 id="design-h">Design Studio</h2>
+      <p><strong>Design</strong> in the sidebar opens a workspace for building pages, decks and dashboards. On one side is the same conversation you use in chat. On the other is a live canvas with a preview, the code, desktop, tablet and phone sizes, and an option to open the result in your browser.</p>
+      <p>A project is an ordinary folder. You choose a design system for the tokens and type, a template to start from, and the review skills to run against it. Muse ships three templates, each with its own rules:</p>
+      <ul class="plain">
+        <li><strong>Landing page:</strong> no invented customer counts or testimonials, 16 px minimum type, one call to action per section, built for 360 px screens first.</li>
+        <li><strong>Deck:</strong> one claim per slide, at most six lines of body text, and every number traceable to a source.</li>
+        <li><strong>Dashboard:</strong> units and period on every metric, missing data shown as a dash rather than zero, and designed loading, empty and error states.</li>
+      </ul>
+      <p>Your own design systems and templates override the bundled ones, and a project's copy overrides yours.</p>
+    </div>
+    <figure class="shot">
+      <img src="images/muse-design-studio.png" width="1442" height="903" loading="lazy" alt="The Design Studio: a chat on the left and a live page preview on the right.">
+    </figure>
+  </section>
+
+  <section class="wrap pages" aria-labelledby="pages-h">
+    <h2 id="pages-h">Pages: answers you can explore</h2>
+    <p>Some answers work better as a picture than a paragraph: how a mechanism works, a side-by-side comparison, an attack path, a table of results. For those, Muse builds a small interactive page and shows it inside the chat, with steps you can play or scrub through and questions you can answer. <strong>Open</strong> shows it full size without leaving the app.</p>
+    <p>Before a page is kept, Muse loads it in a real browser and checks for overlapping text, labels too faint to read, sideways scrolling and diagram shapes left unfilled. Every page stays in the <strong>Pages</strong> view across sessions, and its source sits with your project files so you can ask for changes.</p>
   </section>
 
   <section class="wrap makes" aria-labelledby="makes-h">
-    <h2 id="makes-h">What it makes</h2>
+    <h2 id="makes-h">Also built in</h2>
     <div class="gallery">
       <figure>
         <img src="images/muse-dashboards.png" width="1281" height="861" loading="lazy" alt="A Sales overview dashboard in Muse with a revenue by month bar chart.">
-        <figcaption><strong>Dashboards</strong> over your own SQLite data. One query per chart, re-run each time you open it.</figcaption>
+        <figcaption><strong>Dashboards</strong> from a plain-English request over your own SQLite data. Each chart is one query, re-run every time you open the dashboard.</figcaption>
       </figure>
-      <figure>
-        <img src="images/muse-design-studio.png" width="1442" height="903" loading="lazy" alt="The Design Studio: a chat on the left and a live page preview on the right.">
-        <figcaption><strong>Design Studio</strong> pages built against a design system, previewed live.</figcaption>
-      </figure>
+      <div class="also">
+        <p><strong>Research briefs.</strong> <code>/research &lt;topic&gt;</code> searches Semantic Scholar, OpenAlex and arXiv, reads the papers that matter, drafts, reviews its own draft, and ties every source to the claim it supports.</p>
+        <p><strong>MCP servers.</strong> One-click presets for Filesystem, GitHub, PostgreSQL, SQLite and more, or an import from Claude Desktop's settings.</p>
+        <p><strong>Attachments.</strong> Drop in a PDF or an image. Text is extracted on your computer, and images are sent only to models that can see them.</p>
+      </div>
     </div>
-    <p class="also"><strong>Research briefs</strong> too: <code>/research &lt;topic&gt;</code> searches Semantic Scholar, OpenAlex and arXiv, drafts, reviews its own draft, and ties every source to the claim it supports.</p>
   </section>
 
   <section class="wrap privacy" aria-labelledby="priv-h">
