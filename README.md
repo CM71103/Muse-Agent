@@ -1,8 +1,10 @@
 # Muse Agent
 
-**A desktop AI agent that works on your machine, and shows its work.**
+**A Windows AI agent that learns how you like answers from the chats already on your computer.**
 
-Muse reads your folders, runs commands, builds live dashboards, writes cited research, and keeps what it learns between sessions. It is an Electron app with a local agent harness: your files, sessions, memory and keys stay on your device, and the model is whichever endpoint you point it at.
+On first run, Muse reads your Claude Code, Codex, Cline and ChatGPT history on this machine, measures the answers you accepted, and turns the difference into style rules. If the answers you kept were short, direct and free of polite openers, your first conversation already gets answers like that. The analysis runs locally and the guide stores metrics and rules, never your messages.
+
+It also works on your folders, runs commands behind an approval gate, builds live dashboards, writes cited research, and remembers what it learns between sessions. Memory comes with a built-in embedding model, so it costs nothing and needs no key. For chat you bring your own model: any OpenAI-compatible endpoint, including one running on your own machine.
 
 [![Latest release](https://img.shields.io/github/v/release/CM71103/Muse-Agent?color=eaa064&label=release)](https://github.com/CM71103/Muse-Agent/releases/latest)
 [![Windows](https://img.shields.io/badge/desktop-Windows-eaa064)](https://github.com/CM71103/Muse-Agent/releases)
@@ -29,6 +31,10 @@ Windows, from [GitHub Releases](https://github.com/CM71103/Muse-Agent/releases/l
 
 Keep the whole archive together if a release ships a ZIP, and run `Muse Agent.exe` inside it.
 
+**"Windows protected your PC"?** The exe is not code-signed yet, so SmartScreen warns about any new download. Select **More info**, then **Run anyway**. Each release lists the SHA-512 of the installer in `latest.yml` if you want to check the file first.
+
+The installer checks GitHub for new releases and shows an **Update** button when one is out. It downloads only the changed parts and installs in place.
+
 From source, you need **Node.js 24 or newer**, **Bun** and **Git**:
 
 ```powershell
@@ -50,12 +56,12 @@ Muse has no account of its own and ships no key. You bring a provider key: OpenA
 
 A model id can also be typed by hand. Fetching the list only proves the endpoint lists it; it does not promise the model can call tools.
 
-**One key is enough for most people.** Leave the memory embedding fields empty and the embeddings ride the same endpoint and the same key as the chat. Fill them in only when you want embeddings from a different provider, for example a chat model on your own machine with embeddings from a hosted one.
+**One key is enough.** Memory needs no key at all: Muse ships a small embedding model (BGE-small, about 34 MB) that runs on your computer. Fill in the memory embedding fields only when you want a hosted embedding model instead.
 
 | Key | When you need it | Where it is kept |
 | --- | --- | --- |
 | Chat key | Always, unless your endpoint needs none | OS vault (DPAPI on Windows, Keychain on macOS) |
-| Embedding key | Only when the embedding endpoint differs from the chat one | OS vault, same place |
+| Embedding key | Only when you replace the built-in model with a hosted one | OS vault, same place |
 
 Neither key is written to `config.toml`, sent to the renderer, or put in a transcript. The app tells you only *whether* a key is saved, and shows a masked placeholder where you typed one.
 
@@ -93,7 +99,7 @@ Make a plan for adding search to this application before editing files.
 | **Commands** | Run shell commands and inspect the output, the status and the duration. |
 | **Your data** | Register SQLite databases as read-only sources; the agent explores schemas and runs capped single SELECTs. |
 | **Dashboards** | Ask in plain English. One SQL query per chart, re-run every time the dashboard opens. Bar, line, area, pie, stat, table. |
-| **Visual pages** | Ask an explanatory question and Muse renders the answer as one self-contained interactive page — live in the chat, never a file to hunt for. |
+| **Visual pages** | Ask an explanatory question and Muse renders the answer as one self-contained interactive page. It appears live in the chat, never as a file to hunt for. |
 | **Your voice** | On first run Muse reads the AI conversations already on your machine and learns the shape of the answers you accept. Style metrics only, never the content. |
 | **Research** | Search Semantic Scholar, OpenAlex and arXiv, read the papers that matter, and record every source against the claim it supports. |
 | **Full briefs** | `/research <topic>` runs plan, search, read, draft, review, revise, and leaves a cited brief plus its citation map on disk. |
@@ -176,7 +182,7 @@ Memory lives in SQLite next to the app, scoped per project. It stores scoped rec
 
 Use `/good` or `/bad` to grade a memory-backed answer. Retrieved memories arrive as labelled context data, never as higher-priority instructions.
 
-Embeddings use the chat endpoint and the chat key by default. Set a different endpoint, model or key in **Settings → Connection → Memory embeddings** when you want them somewhere else, and clear those fields to go back to the chat credential. A saved key shows as **Key saved** behind a masked placeholder, never handed back to the renderer.
+Embeddings come from the built-in BGE-small model, which runs on your computer, costs nothing and needs no key. Ranking, budget and topic clustering adapt to your grading and are always on. Set an endpoint, model and key in **Settings → Connection → Memory embeddings** to use a hosted model instead, and clear those fields to go back to the built-in one. Muse re-indexes existing memories when the model changes. A saved key shows as **Key saved** behind a masked placeholder, never handed back to the renderer.
 
 ### Your answer style
 
@@ -228,7 +234,7 @@ Ask in plain English: *make a dashboard of orders by region with a bar chart and
 
 ### Visual pages
 
-For anything a reader should grasp at a glance — a mechanism, a comparison, an attack path, a data table — Muse renders one self-contained HTML page **inside the chat**: steppers you can play or scrub, pick widgets you can answer, and an in-app full viewer behind **open**. Nothing redirects to a browser, and every page stays browsable in the **Pages** view across sessions.
+For anything a reader should grasp at a glance (a mechanism, a comparison, an attack path, a data table), Muse renders one self-contained HTML page **inside the chat**: steppers you can play or scrub, pick widgets you can answer, and an in-app full viewer behind **open**. Nothing redirects to a browser, and every page stays browsable in the **Pages** view across sessions.
 
 The page is checked in a real browser before it is kept: text overlap, unreadable labels, sideways scrolling, and diagram shapes that lost the style contract are caught by name, and a page with unfilled shapes is not written at all. The source sits beside the project files so it can be revised and re-rendered.
 
