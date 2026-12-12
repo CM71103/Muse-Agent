@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muse Agent: a Windows AI agent that learns how you like answers</title>
+<meta name="description" content="Muse Agent reads the Claude Code, Codex, Cline and ChatGPT chats already on your computer, learns which answers you accepted, and answers that way from the first conversation. Open source, MIT.">
+<meta property="og:title" content="Muse Agent">
+<meta property="og:description" content="A Windows AI agent that learns how you like answers from the chats already on your computer.">
+<meta property="og:image" content="https://cm71103.github.io/Muse-Agent/images/muse-workspace.png">
+<meta property="og:url" content="https://cm71103.github.io/Muse-Agent/">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="./">Muse Agent</a>
+    <nav aria-label="Site">
+      <a href="#install">Install</a>
+      <a href="https://github.com/CM71103/Muse-Agent">Source</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero wrap" aria-labelledby="title">
+    <h1 id="title">An AI agent that already knows how you like answers.</h1>
+    <p class="lede">Muse reads the Claude Code, Codex, Cline and ChatGPT chats already on your computer, finds the answers you accepted, and turns what they have in common into style rules. Your first conversation gets answers shaped like the ones you kept.</p>
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/CM71103/Muse-Agent/releases/latest">Download for Windows</a>
+      <a class="btn" href="https://github.com/CM71103/Muse-Agent">Read the source</a>
+    </div>
+    <p class="fine">Free and open source under the MIT licence. Windows 10 and 11.</p>
+    <figure class="shot hero-shot">
+      <img src="images/muse-workspace.png" width="1282" height="863" alt="The Muse Agent workspace: conversations and projects on the left, a turn with its steps in the middle, and the inspector on the right.">
+    </figure>
+  </section>
+
+  <section class="band" aria-labelledby="style-h">
+    <div class="wrap split">
+      <div>
+        <h2 id="style-h">Learn my style</h2>
+        <p>On first run, and whenever you press <strong>Learn my style</strong>, Muse compares the answers you replied to with "perfect" or "works" against your average answer. It measures length, lists, headers, code blocks, hedging, polite openers, closing recaps and whether an answer ends on a question.</p>
+        <p>Where the accepted answers differ, it writes a rule. Your thumbs up and down inside Muse add rules too, and those win over anything learned from other tools.</p>
+      </div>
+      <dl class="facts">
+        <div><dt>Reads</dt><dd>Claude Code, Codex and Cline transcripts, ChatGPT exports, and Muse's own sessions</dd></div>
+        <div><dt>Stores</dt><dd>Numbers and rules in <code>voice.md</code>. Never quotes, topics or messages.</dd></div>
+        <div><dt>Runs</dt><dd>On your computer, in a background thread</dd></div>
+        <div><dt>Changes a rule</dt><dd>Only after two liked answers and a margin of two over disliked ones</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="wrap feature" aria-labelledby="gate-h">
+    <figure class="shot">
+      <img src="images/muse-approval.png" width="1281" height="861" loading="lazy" alt="Muse asking for approval before it runs npm run test, with Deny and Allow once buttons.">
+    </figure>
+    <div>
+      <h2 id="gate-h">It asks before it touches anything</h2>
+      <p>File writes and shell commands stop at an approval gate. You choose a permission mode for the session, and Stop ends the running tool, the model call and the queue at once.</p>
+      <p>Every run snapshots the files it changes. One Undo restores them and skips anything you edited afterwards.</p>
+    </div>
+  </section>
+
+  <section class="wrap memory" aria-labelledby="mem-h">
+    <h2 id="mem-h">Memory that needs no key</h2>
+    <p>Muse remembers preferences and facts between sessions, per project. The installer includes a small embedding model (BGE-small, about 34 MB) that runs on your computer, so recall costs nothing and needs no account. Ranking adapts to your grading.</p>
+  </section>
+
+  <section class="wrap makes" aria-labelledby="makes-h">
+    <h2 id="makes-h">What it makes</h2>
+    <div class="gallery">
+      <figure>
+        <img src="images/muse-dashboards.png" width="1281" height="861" loading="lazy" alt="A Sales overview dashboard in Muse with a revenue by month bar chart.">
+        <figcaption><strong>Dashboards</strong> over your own SQLite data. One query per chart, re-run each time you open it.</figcaption>
+      </figure>
+      <figure>
+        <img src="images/muse-design-studio.png" width="1442" height="903" loading="lazy" alt="The Design Studio: a chat on the left and a live page preview on the right.">
+        <figcaption><strong>Design Studio</strong> pages built against a design system, previewed live.</figcaption>
+      </figure>
+    </div>
+    <p class="also"><strong>Research briefs</strong> too: <code>/research &lt;topic&gt;</code> searches Semantic Scholar, OpenAlex and arXiv, drafts, reviews its own draft, and ties every source to the claim it supports.</p>
+  </section>
+
+  <section class="wrap privacy" aria-labelledby="priv-h">
+    <h2 id="priv-h">What leaves your computer</h2>
+    <p>Only the model requests you trigger. A hosted model receives the conversation and whatever files, tool results and memories that turn needed. Point Muse at a model on your own machine (Ollama, LM Studio, llama.cpp) and nothing leaves at all. API keys are encrypted on your computer with Windows DPAPI, never written to a config file.</p>
+  </section>
+
+  <section class="band" id="install" aria-labelledby="install-h">
+    <div class="wrap">
+      <h2 id="install-h">Install</h2>
+      <ol class="steps">
+        <li>Download <code>Muse-Agent-Setup-&lt;version&gt;.exe</code> from the <a href="https://github.com/CM71103/Muse-Agent/releases/latest">latest release</a>. A portable exe that needs no install is there too.</li>
+        <li>If Windows says it protected your PC, select <strong>More info</strong>, then <strong>Run anyway</strong>. The exe is not code-signed yet.</li>
+        <li>Open <strong>Settings → Connection</strong> and add any OpenAI-compatible endpoint: OpenAI, OpenRouter, Groq, or a local server.</li>
+      </ol>
+      <p>New versions appear as an <strong>Update</strong> button inside the app and install in place.</p>
+      <a class="btn primary" href="https://github.com/CM71103/Muse-Agent/releases/latest">Download for Windows</a>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>Muse Agent is open source under the MIT licence. <a href="https://github.com/CM71103/Muse-Agent">Source</a> · <a href="https://github.com/CM71103/Muse-Agent/releases">Releases</a> · <a href="https://github.com/CM71103/Muse-Agent/issues">Report a problem</a></p>
+</footer>
+</body>
+</html>
