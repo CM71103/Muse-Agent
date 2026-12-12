@@ -38,7 +38,9 @@ test('analyze measures length, structure, and register', () => {
 test('calibrate learns from local sources and the guide is metrics-only', () => {
   const claudeDir = path.join(home, 'fake-claude');
   fs.mkdirSync(path.join(claudeDir, 'proj-a'), { recursive: true });
-  fs.writeFileSync(path.join(claudeDir, 'proj-a', 'session.jsonl'), fixtureTranscript(14));
+  // Each fixture turn writes its answer as two records, now one answer; the
+  // tone rules need more than 20 answers.
+  fs.writeFileSync(path.join(claudeDir, 'proj-a', 'session.jsonl'), fixtureTranscript(22));
   const res = voice.calibrate({ roots: [{ kind: 'claude-projects', path: claudeDir, confidence: 'high' }] });
   assert.equal(res.ok, true);
   assert.ok(res.messages >= 20);
@@ -329,4 +331,53 @@ test('a single exported chat (one conversation, not an array) is parsed', () => 
   assert.equal(pairs.length, 6);
   assert.equal(pairs[0].role, 'user');
   assert.equal(pairs[1].role, 'assistant');
+});
+
+test('an agent turn split into step notes counts as one answer', () => {
+  const merged = sources.mergeTurns([
+    { role: 'user', text: 'fix the build' },
+    { role: 'assistant', text: 'Let me check the config.' },
+    { role: 'assistant', text: 'Now the tests.' },
+    { role: 'assistant', text: 'Fixed:\n\n- one\n- two\n- three' },
+    { role: 'user', text: 'ok' },
+  ]);
+  assert.deepEqual(merged.map(m => m.role), ['user', 'assistant', 'user']);
+  assert.match(merged[1].text, /^Let me check the config\.[\s\S]*- three$/);
+  assert.equal(voice.likedAnswers(merged).length, 1, 'the whole turn is what the user accepted');
+});
+
+test("calibrate reads Muse's own sessions from the config dir", () => {
+  const sessions = path.join(home, 'sessions');
+  fs.mkdirSync(sessions, { recursive: true });
+  const lines = [];
+  for (let i = 0; i < 15; i++) {
+    lines.push(JSON.stringify({ kind: 'm', seq: i * 2, msg: { role: 'user', content: `what about ${SECRET}?` } }));
+    lines.push(JSON.stringify({ kind: 'm', seq: i * 2 + 1, msg: { role: 'assistant', content: 'Do this first, then run the check.' } }));
+  }
+  fs.writeFileSync(path.join(sessions, 'one.jsonl'), lines.join('\n'));
+  const emptyHome = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-voice-home-'));
+  try {
+    const res = voice.calibrate({ home: emptyHome });
+    assert.equal(res.ok, true, res.error);
+    assert.deepEqual(res.roots.map(r => r.kind), ['muse-sessions']);
+    assert.ok(!res.guide.includes(SECRET));
+  } finally { fs.rmSync(emptyHome, { recursive: true, force: true }); }
+});
+
+test('grading in the app overrides the same rule learned from other chats', () => {
+  const liked = { rules: ['The answers you accept run long (about 190 words): give the real detail instead of a teaser.', 'The answers you accept carry no emoji.'], dims: ['length', 'emoji'], deltas: { length: 'longer', emoji: 'none' } };
+  const both = voice.renderLikedSection(liked);
+  assert.match(both, /run long/);
+  const graded = voice.renderLikedSection(liked, new Set(['length']));
+  assert.doesNotMatch(graded, /run long/, 'a graded length rule wins');
+  assert.match(graded, /no emoji/);
+  assert.equal(voice.renderLikedSection(liked, new Set(['length', 'emoji'])), '');
+  // profiles saved before rules carried a dimension are matched by wording
+  assert.doesNotMatch(voice.renderLikedSection({ rules: liked.rules }, new Set(['length'])), /run long/);
+  const features = voice.analyze([
+    ...Array.from({ length: 25 }, () => ({ role: 'user', text: 'quick q' })),
+    ...Array.from({ length: 25 }, () => ({ role: 'assistant', text: 'Do this:\n\n- one\n- two\n- three' })),
+  ]);
+  assert.match(voice.renderGuide(features, null, null), /bullet lists/);
+  assert.doesNotMatch(voice.renderGuide(features, null, null, new Set(['shape', 'length'])), /bullet lists|short and direct/);
 });

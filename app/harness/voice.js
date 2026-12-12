@@ -126,21 +126,24 @@ function likedProfile(messages) {
   }
   const L = analyze(liked.map(text => ({ role: 'assistant', text }))).assistant;
   const rules = [];
+  const dims = [];   // dims[i] names what rules[i] is about, so grading here can override it
   const deltas = {};
+  const add = (dim, value, rule) => { deltas[dim] = value; rules.push(rule); dims.push(dim); };
   if (L.medianWords && baseline.medianWords) {
-    if (L.medianWords <= baseline.medianWords * 0.8) { deltas.length = 'shorter'; rules.push(`The answers you accept are shorter than your average: aim for about ${round10(L.medianWords)} words of padding, but never cut substance to hit a count.`); }
-    else if (L.medianWords >= baseline.medianWords * 1.25) { deltas.length = 'longer'; rules.push(`The answers you accept run long (about ${round10(L.medianWords)} words): give the real detail instead of a teaser.`); }
+    if (L.medianWords <= baseline.medianWords * 0.8) add('length', 'shorter', `The answers you accept are shorter than your average: aim for about ${round10(L.medianWords)} words of padding, but never cut substance to hit a count.`);
+    else if (L.medianWords >= baseline.medianWords * 1.25) add('length', 'longer', `The answers you accept run long (about ${round10(L.medianWords)} words): give the real detail instead of a teaser.`);
   }
-  if (baseline.recapRate >= 0.15 && L.recapRate <= baseline.recapRate * 0.5) { deltas.recap = 'none'; rules.push('The answers you accept skip the recap and the closing pleasantry: end on the answer itself.'); }
-  else if (L.recapRate >= Math.min(0.5, baseline.recapRate + 0.2)) { deltas.recap = 'yes'; rules.push('The answers you accept close with a one-line recap or the concrete next step.'); }
-  if (baseline.endQuestionRate >= 0.15 && L.endQuestionRate <= baseline.endQuestionRate * 0.5) { deltas.question = 'no'; rules.push('Do not end with a question: state the answer and stop.'); }
-  if (baseline.hedgeRate >= 0.15 && L.hedgeRate <= baseline.hedgeRate * 0.5) { deltas.hedge = 'less'; rules.push('Less hedging in the answers you accept: recommend one path, then note the caveat.'); }
-  if (baseline.listRate >= 0.15 && L.listRate >= baseline.listRate + 0.15) { deltas.list = 'more'; rules.push('The answers you accept are list-shaped: bullets beat paragraphs.'); }
-  if (baseline.codeRate >= 0.1 && L.codeRate >= baseline.codeRate + 0.15) { deltas.code = 'more'; rules.push('The answers you accept show the actual command or code, not only a description of it.'); }
-  if (baseline.headerRate >= 0.15 && L.headerRate >= baseline.headerRate + 0.15) { deltas.header = 'more'; rules.push('The answers you accept use short headings to structure longer replies.'); }
-  if (baseline.emojiRate >= 0.08 && L.emojiRate <= baseline.emojiRate * 0.4) { deltas.emoji = 'none'; rules.push('The answers you accept carry no emoji.'); }
-  if (baseline.openerRate >= 0.12 && L.openerRate <= baseline.openerRate * 0.5) { deltas.opener = 'none'; rules.push('Skip the pleasantry opener ("Sure", "Absolutely", "Great question"): start with the answer.'); }
+  if (baseline.recapRate >= 0.15 && L.recapRate <= baseline.recapRate * 0.5) add('recap', 'none', 'The answers you accept skip the recap and the closing pleasantry: end on the answer itself.');
+  else if (L.recapRate >= Math.min(0.5, baseline.recapRate + 0.2)) add('recap', 'yes', 'The answers you accept close with a one-line recap or the concrete next step.');
+  if (baseline.endQuestionRate >= 0.15 && L.endQuestionRate <= baseline.endQuestionRate * 0.5) add('question', 'no', 'Do not end with a question: state the answer and stop.');
+  if (baseline.hedgeRate >= 0.15 && L.hedgeRate <= baseline.hedgeRate * 0.5) add('hedge', 'less', 'Less hedging in the answers you accept: recommend one path, then note the caveat.');
+  if (baseline.listRate >= 0.15 && L.listRate >= baseline.listRate + 0.15) add('list', 'more', 'The answers you accept are list-shaped: bullets beat paragraphs.');
+  if (baseline.codeRate >= 0.1 && L.codeRate >= baseline.codeRate + 0.15) add('code', 'more', 'The answers you accept show the actual command or code, not only a description of it.');
+  if (baseline.headerRate >= 0.15 && L.headerRate >= baseline.headerRate + 0.15) add('header', 'more', 'The answers you accept use short headings to structure longer replies.');
+  if (baseline.emojiRate >= 0.08 && L.emojiRate <= baseline.emojiRate * 0.4) add('emoji', 'none', 'The answers you accept carry no emoji.');
+  if (baseline.openerRate >= 0.12 && L.openerRate <= baseline.openerRate * 0.5) add('opener', 'none', 'Skip the pleasantry opener ("Sure", "Absolutely", "Great question"): start with the answer.');
   profile.rules = rules;
+  profile.dims = dims;
   profile.deltas = deltas;
   profile.features = L;
   profile.note = rules.length
@@ -160,22 +163,39 @@ function migrateRule(rule) {
     .replace(/when the task allows; expand only when asked/i, 'in the mechanics; depth follows the question');
 }
 
-function renderLikedSection(profile) {
+// Grading in this app is the most direct evidence, so a dimension it has
+// settled (feedback.adaptiveRules evidence: length, shape, stance, closer,
+// emoji) silences the rules about the same thing learned from other chats.
+// Without this the prompt said "run long" and "tight replies" at once.
+const ADAPTIVE_DIM = { length: 'length', recap: 'closer', question: 'closer', hedge: 'stance', list: 'shape', header: 'shape', emoji: 'emoji' };
+// Profiles saved before rules carried their dimension.
+function legacyDim(rule) {
+  if (/run long|shorter than your average/i.test(rule)) return 'length';
+  if (/recap|end with a question/i.test(rule)) return 'recap';
+  if (/hedging/i.test(rule)) return 'hedge';
+  if (/list-shaped|headings/i.test(rule)) return 'list';
+  if (/emoji/i.test(rule)) return 'emoji';
+  return '';
+}
+
+function renderLikedSection(profile, settled = new Set()) {
   if (!profile || !profile.rules || !profile.rules.length) return '';
+  const kept = profile.rules.filter((r, i) => !settled.has(ADAPTIVE_DIM[(profile.dims && profile.dims[i]) || legacyDim(r)]));
+  if (!kept.length) return '';
   return [
     '# Answer style (the answers you liked best)',
     '# Learned from the answers you accepted across your local chats —',
     '# compared against your average answer, and only what differs is kept.',
     '# These rules tune the surface of answers. Where they meet the depth rule,',
     '# the depth rule wins: style may never cap how much gets explained.',
-    ...profile.rules.map(r => `- ${migrateRule(r)}`),
+    ...kept.map(r => `- ${migrateRule(r)}`),
     profile.note ? `\n<!-- ${profile.note} -->` : '',
   ].filter(Boolean).join('\n');
 }
 
 // --- guide generation (deterministic rules, metrics only) ---
 
-function renderGuide(features, report, liked) {
+function renderGuide(features, report, liked, settled = new Set()) {
   const a = features.assistant, u = features.user;
   const n = a.count + u.count;
   const rules = [];
@@ -185,29 +205,33 @@ function renderGuide(features, report, liked) {
   // Word counts describe padding habits; they never cap substance. Depth
   // follows the question (the core prompt's depth rule), so these rules tune
   // the surface only.
-  const lengthDelta = liked && liked.deltas ? liked.deltas.length : null;
+  const lengthDelta = (liked && liked.deltas ? liked.deltas.length : null) || (settled.has('length') ? 'graded' : null);
   if (!lengthDelta && a.medianWords && a.medianWords < 90) rules.push(`Keep replies short and direct in the mechanics: your chats run about ${Math.max(30, Math.round(a.medianWords / 10) * 10)} words, so cut padding and openers. Depth still follows the question, never the word count: a how or why gets the full explanation with its mechanism and structure.`);
   else if (!lengthDelta && a.medianWords < 220) rules.push(`Keep replies moderate and padded-free (previous median ≈ ${Math.round(a.medianWords / 10) * 10} words), but let depth follow the question: explanations get their full mechanism and structure, never a trimmed teaser.`);
   else if (!lengthDelta && a.medianWords) rules.push(`Thorough replies match this user's history (previous median ≈ ${Math.round(a.medianWords / 10) * 10} words): structure them, don't ramble.`);
 
   // structure
-  if (a.listRate >= 0.35) rules.push('Use bullet lists whenever there are 3 or more items: this user reads lists well.');
-  if (a.headerRate >= 0.25) rules.push('Short headings structure longer answers for this user.');
+  if (!settled.has('shape')) {
+    if (a.listRate >= 0.35) rules.push('Use bullet lists whenever there are 3 or more items: this user reads lists well.');
+    if (a.headerRate >= 0.25) rules.push('Short headings structure longer answers for this user.');
+  }
   if (a.codeRate >= 0.25) rules.push('Show code in fenced blocks with a one-line intro; the code carries the answer.');
   else if (a.codeRate <= 0.05 && a.count > 20) rules.push('Mostly prose answers: include code only when the task is code.');
 
   // tone
-  if (a.hedgeRate <= 0.25 && a.count > 20) rules.push('Answer directly first. Skip disclaimers, hedging, and "it depends" openers: give the recommendation, then the caveat if truly needed.');
-  if (a.emojiRate <= 0.02 && a.count > 20) rules.push('No emoji.');
-  else if (a.emojiRate >= 0.08) rules.push('Occasional emoji is welcome and familiar to this user.');
-  if (a.recapRate >= 0.25) rules.push('Close with a one-line recap or the concrete next step.');
+  if (!settled.has('stance') && a.hedgeRate <= 0.25 && a.count > 20) rules.push('Answer directly first. Skip disclaimers, hedging, and "it depends" openers: give the recommendation, then the caveat if truly needed.');
+  if (!settled.has('emoji')) {
+    if (a.emojiRate <= 0.02 && a.count > 20) rules.push('No emoji.');
+    else if (a.emojiRate >= 0.08) rules.push('Occasional emoji is welcome and familiar to this user.');
+  }
+  if (!settled.has('closer') && a.recapRate >= 0.25) rules.push('Close with a one-line recap or the concrete next step.');
 
   // user register
   if (u.count > 10) {
     if (u.lowercaseStartRate >= 0.5) rules.push("The user writes casually (lowercase, contractions): mirror that register: conversational, not formal.");
     else rules.push('The user writes in clean sentences: keep the tone polished and warm.');
     if (u.medianWords && u.medianWords < 25) rules.push('The user asks in short bursts: infer the obvious context and ask a question only when truly stuck.');
-    if (u.emojiRate <= 0.02 && u.count > 20) rules.push('The user does not use emoji: none in replies either.');
+    if (!settled.has('emoji') && u.emojiRate <= 0.02 && u.count > 20) rules.push('The user does not use emoji: none in replies either.');
   }
 
   const reportLine = report && report.roots && report.roots.length
@@ -224,7 +248,8 @@ function renderGuide(features, report, liked) {
 // --- public API ---
 
 function calibrate(opts = {}) {
-  const { messages, roots } = sources.collectMessages(opts);
+  // Muse's own sessions live in the config dir; without it they were never read.
+  const { messages, roots } = sources.collectMessages({ configDir: configDir(), ...opts });
   if (messages.length < 20) {
     return { ok: false, error: 'not enough conversation history found to learn a style', found: messages.length };
   }
@@ -235,7 +260,7 @@ function calibrate(opts = {}) {
     messages: messages.length,
     roots: roots.map(r => ({ kind: r.kind, confidence: r.confidence, messages: r.messages })),
     features,
-    liked: { count: liked.count, note: liked.note, rules: liked.rules, deltas: liked.deltas || {} },
+    liked: { count: liked.count, note: liked.note, rules: liked.rules, dims: liked.dims || [], deltas: liked.deltas || {} },
     disabled: false,
   };
   fs.mkdirSync(configDir(), { recursive: true });
@@ -254,10 +279,11 @@ function composeGuide() {
   try { report = JSON.parse(fs.readFileSync(voiceJson(), 'utf8')); } catch { report = null; }
   if (report && report.disabled) { try { fs.unlinkSync(voiceMd()); } catch { /* gone */ } return ''; }
 
-  const base = report && report.features ? renderGuide(report.features, report, report.liked) : '';
-  const liked = report && report.liked ? renderLikedSection(report.liked) : '';
   let adaptive = { rules: [], applied: false, reason: 'not enough graded answers yet' };
   try { adaptive = require('./feedback').adaptiveRules(require('./feedback').readMarkers()); } catch { adaptive = { rules: [], applied: false }; }
+  const settled = new Set(adaptive.applied ? Object.keys(adaptive.evidence || {}) : []);
+  const base = report && report.features ? renderGuide(report.features, report, report.liked, settled) : '';
+  const liked = report && report.liked ? renderLikedSection(report.liked, settled) : '';
 
   const sections = [];
   if (base) sections.push(base);

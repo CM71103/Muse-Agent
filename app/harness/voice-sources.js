@@ -410,12 +410,28 @@ function parseRoot(root) {
   }
 }
 
+// Coding agents (Claude Code, Codex, Cline) write one assistant record per
+// step: "Let me check the config", a tool call, "Now the tests", and the
+// real answer last. Counted one by one, those step notes made the typical
+// answer look about 18 words long and almost never list- or code-shaped.
+// What the user read and reacted to is the whole turn, so consecutive
+// assistant records are joined into one answer.
+function mergeTurns(messages) {
+  const out = [];
+  for (const m of messages) {
+    const last = out[out.length - 1];
+    if (last && m.role === 'assistant' && last.role === 'assistant') last.text = `${last.text}\n\n${m.text}`;
+    else out.push({ role: m.role, text: m.text });
+  }
+  return out;
+}
+
 function collectMessages(opts = {}) {
   const roots = opts.roots || discoverRoots(opts);
   const messages = [];
   const usedRoots = [];
   for (const root of roots) {
-    const found = parseRoot(root);
+    const found = mergeTurns(parseRoot(root));
     if (found.length >= 5) {   // a source with under 5 messages tells us nothing
       usedRoots.push({ ...root, messages: found.length });
       messages.push(...found);
@@ -425,4 +441,4 @@ function collectMessages(opts = {}) {
   return { messages: messages.slice(0, MAX_MESSAGES), roots: usedRoots };
 }
 
-module.exports = { discoverRoots, parseRoot, collectMessages, parseChatgptExport, parseChatgptZip, parseChatgptData, parseClaudeProjects, parseCodexSessions, parseClineSessions, parseMuseSessions, parseWebCache };
+module.exports = { discoverRoots, parseRoot, collectMessages, mergeTurns, parseChatgptExport, parseChatgptZip, parseChatgptData, parseClaudeProjects, parseCodexSessions, parseClineSessions, parseMuseSessions, parseWebCache };
