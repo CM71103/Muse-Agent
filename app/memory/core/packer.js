@@ -11,9 +11,10 @@
 function pack(records, budgetTokens, cutoff, nearMissDelta = 0.05) {
   const eligible = records.filter(r => r.status === 'active');          // R-15 hard filter
   const sorted = eligible
-    .filter(r => r.score >= cutoff)
+    .filter(r => r.score >= cutoff || r.alwaysInclude)
     .slice()
-    .sort((a, b) => b.score - a.score || String(a.id).localeCompare(String(b.id)));
+    .sort((a, b) => Number(!!b.alwaysInclude) - Number(!!a.alwaysInclude)
+      || b.score - a.score || String(a.id).localeCompare(String(b.id)));
 
   const packed = [];
   const omitted = [];
@@ -39,7 +40,7 @@ function pack(records, budgetTokens, cutoff, nearMissDelta = 0.05) {
   // above-cutoff budget-omitted candidates, not these)
   for (const r of eligible) {
     if (inPack.has(r.id)) continue;
-    if (r.score < cutoff && r.score >= cutoff - nearMissDelta) {
+    if (!r.alwaysInclude && r.score < cutoff && r.score >= cutoff - nearMissDelta) {
       omitted.push({ id: r.id, reason: 'near_miss' });
     }
   }

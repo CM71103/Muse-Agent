@@ -33,6 +33,9 @@ say which mode is active and where it came from.
   `app/harness/test`, `app/renderer/test`, `scripts/test`). No watch mode.
 - `npm run build:renderer` - rebuilds the renderer bundles (bun).
 - `npm run dist` - Windows installer + portable exe.
+- `npm run release` - build, then publish `v<version>` to GitHub with `latest.yml`;
+  installed copies show an Update button and install it in place. Raise
+  `version` in `package.json` first. Needs `gh auth login`.
 - `node scripts/verify-chat.mts` / `verify-design.mts` / `verify-settings.mts` -
   offscreen Electron visual checks; they write PNGs to `dist/*-preview/`.
 

@@ -40,6 +40,17 @@ test('list() returns metadata; remove() deletes jsonl+legacy', () => {
   assert.strictEqual(session.load(id), null);
 });
 
+test('listAsync returns sidebar metadata without replaying transcript snapshots', async () => {
+  const id = session.newId();
+  session.save({ id, title: 'catalog entry', projectId: 'p2', history: [msg(0), msg(1), msg(2)] });
+  session.save({ id, title: 'catalog entry', projectId: 'p2', history: [{ role: 'user', name: 'compacted', content: 'summary' }] });
+  fs.appendFileSync(path.join(session.sessionsDir(), `${id}.jsonl`), '{"kind":"m","seq":');
+  const entry = (await session.listAsync()).find(item => item.id === id);
+  assert.strictEqual(entry.title, 'catalog entry');
+  assert.strictEqual(entry.projectId, 'p2');
+  assert.strictEqual(entry.turns, 1);
+});
+
 test('snapshot supersedes on compaction-style rewrite', () => {
   const id = session.newId();
   session.save({ id, history: [msg(0), msg(1), msg(2)] });

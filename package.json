@@ -1,7 +1,7 @@
 {
   "name": "muse-agent",
   "productName": "Muse Agent",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "description": "Personal AI agent - Electron shell + Node harness",
   "author": "CM71103",
   "license": "MIT",
@@ -12,9 +12,10 @@
     "agent": "node app/harness/cli.js",
     "test": "node --test app/harness/test/*.test.js app/harness/test/*.test.ts app/renderer/test/*.test.js app/renderer/test/*.test.ts scripts/test/*.test.mts",
     "release:check": "node scripts/release-check.mts",
-    "dist": "bun run build:renderer && node scripts/check-native.js && node scripts/build-windows.mts --win",
-    "dist:portable": "bun run build:renderer && node scripts/check-native.js && node scripts/build-windows.mts --win portable",
-    "dist:dir": "bun run build:renderer && node scripts/check-native.js && node scripts/build-windows.mts --win --dir",
+    "release": "npm run dist && node scripts/publish-release.mts",
+    "dist": "bun run build:renderer && node scripts/check-native.js && node scripts/build-windows.mts --win --publish never",
+    "dist:portable": "bun run build:renderer && node scripts/check-native.js && node scripts/build-windows.mts --win portable --publish never",
+    "dist:dir": "bun run build:renderer && node scripts/check-native.js && node scripts/build-windows.mts --win --dir --publish never",
     "postinstall": "electron-builder install-app-deps",
     "rebuild:node": "npm rebuild better-sqlite3",
     "rebuild:electron": "electron-builder install-app-deps"
@@ -81,6 +82,14 @@
     "portable": {
       "artifactName": "MuseAgent-${version}-portable.exe"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "CM71103",
+        "repo": "Muse-Agent",
+        "releaseType": "release"
+      }
+    ],
     "npmRebuild": true,
     "electronFuses": {
       "runAsNode": true,
@@ -98,7 +107,8 @@
     "@astryxdesign/theme-neutral": "^0.7.17",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@paper-design/shaders": "0.0.82",
-    "better-sqlite3": "^13.0.3"
+    "better-sqlite3": "^13.0.3",
+    "electron-updater": "^6.8.11"
   },
   "overrides": {
     "@electron/asar": {
@@ -111,5 +121,5 @@
       "minimatch": "11.0.1"
     }
   },
-  "packageManager": "npm@10.9.2"
+  "packageManager": "bun@1.4.3"
 }

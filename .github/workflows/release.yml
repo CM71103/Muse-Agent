@@ -13,29 +13,81 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
-      - uses: oven-sh/setup-bun@v2
-
-      - name: Install dependencies
-        run: npm install
-
-      - name: Build Windows installers
-        env:
-          MUSE_RELEASE_DIR: ${{ github.workspace }}\dist
-        run: npm run dist -- --publish never
+      # Actions are pinned to full commit SHAs: a movable tag with a
+      # release-publish token is a supply-chain hostage.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Resolve release tag
         shell: bash
         run: echo "TAG=v$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
 
+      # `npm run release` publishes from the developer's machine and creates
+      # the tag, which starts this workflow. Uploading a second, rebuilt
+      # installer there would no longer match the sha512 in latest.yml and
+      # every in-app update would fail its checksum, so a release that already
+      # carries latest.yml is left alone.
+      - name: Skip if the release already has an update feed
+        id: published
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx latest.yml; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "$TAG already published with latest.yml; nothing to do"
+          fi
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: steps.published.outputs.skip != 'true'
+        with:
+          node-version: 24
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        if: steps.published.outputs.skip != 'true'
+
+      # Frozen lockfile: the release is built from the locked tree or not at all.
+      - name: Install dependencies
+        if: steps.published.outputs.skip != 'true'
+        run: bun install --frozen-lockfile
+
+      - name: Build Windows installers
+        if: steps.published.outputs.skip != 'true'
+        env:
+          MUSE_RELEASE_DIR: ${{ github.workspace }}\dist
+        run: bun run dist
+
+      # Launch the built app before publishing: a main process that dies during
+      # boot (missing handlers, module load errors) must never reach users.
+      - name: Smoke test the built app
+        if: steps.published.outputs.skip != 'true'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\win-unpacked\Muse Agent.exe" -PassThru
+          Start-Sleep -Seconds 15
+          $alive = @(Get-Process -Id $p.Id -ErrorAction SilentlyContinue).Count
+          if ($p.HasExited -or $alive -ne 1) { Write-Error "smoke failed: the app did not survive 15s of startup"; exit 1 }
+          Stop-Process -Id $p.Id -Force
+          Write-Output "smoke ok: app stays up"
+
+      # latest.yml and the blockmap are what installed copies poll for the
+      # in-app Update button; without them the release is download-page only.
+      - name: Re-check for an update feed before uploading
+        id: late
+        if: steps.published.outputs.skip != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx latest.yml; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "$TAG was published while this ran; not overwriting it"
+          fi
+
       - name: Upload release assets
-        uses: softprops/action-gh-release@v2
+        if: steps.published.outputs.skip != 'true' && steps.late.outputs.skip != 'true'
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ env.TAG }}
-          files: dist/*.exe
+          files: |
+            dist/*.exe
+            dist/*.exe.blockmap
+            dist/latest.yml
           fail_on_unmatched_files: true

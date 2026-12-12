@@ -642,7 +642,7 @@ async function startBridgeIfConfigured() {
           require('../harness/turns').resetAgent({ agent, projectDir: currentProjectDir });
           return { ok: true };
         },
-        listSessions: async () => sessionStore.list(),
+        listSessions: async () => sessionStore.listAsync(),
       },
     });
     console.log(`[bridge] host bridge listening on 127.0.0.1:${bridge.port} (token: ${bridge.tokenFile})`);
@@ -684,26 +684,37 @@ app.whenReady().then(async () => {
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
-// ---- update checks (notify-only; portable exe cannot hot-swap itself) ----
-function startUpdateChecks() {
-  const { checkUpdate } = require('../harness/updater');
-  const CHECK_MS = 6 * 60 * 60 * 1000;   // every 6h
-  const run = async () => {
-    const cur = app.getVersion ? app.getVersion() : require('../harness/version');
-    const res = await checkUpdate(cur);
-    if (!res.update) return;
-    send('agent-event', { type: 'info', text: `update available: v${res.latest}: click the notification or see ${res.url}` });
+// ---- updates from GitHub Releases (see app-update.js) ----
+// The installed copy downloads and installs in place; the portable exe can
+// only point at the release page. Both show the Update button in the navbar.
+let notifiedUpdate = '';
+const appUpdate = require('./app-update').createAppUpdate({
+  app,
+  send: (channel, state) => {
+    send(channel, state);
+    if (state.status !== 'available' || !state.latest || notifiedUpdate === state.latest) return;
+    notifiedUpdate = state.latest;
     try {
-      if (Notification.isSupported()) {
-        const n = new Notification({ title: `Muse Agent ${res.latest} available`, body: 'Click to open the download page.' });
-        n.on('click', () => shell.openExternal(res.url));
-        n.show();
-      }
+      if (!Notification.isSupported()) return;
+      const n = new Notification({ title: `Muse Agent ${state.latest} is available`, body: 'Open Muse and choose Update.' });
+      n.on('click', () => showMainWindow());
+      n.show();
     } catch {}
-  };
-  setTimeout(run, 15 * 1000).unref?.();   // shortly after boot, off the startup path
-  setInterval(run, CHECK_MS).unref?.();
-}
+  },
+  beforeInstall: () => { quitting = true; },
+  log: (...args) => console.log('[update]', ...args),
+});
+function startUpdateChecks() { if (app.isPackaged) appUpdate.start(); }
+ipcMain.handle('app:update-state', () => appUpdate.state());
+ipcMain.handle('app:update-download', async () => {
+  const state = appUpdate.state();
+  if (state.mode === 'download-page') {
+    if (state.url) shell.openExternal(state.url);
+    return { ok: true, opened: !!state.url };
+  }
+  return appUpdate.download();
+});
+ipcMain.handle('app:update-install', () => appUpdate.install());
 
 // ---- About: version, an on-demand update check, and the data folder ----
 ipcMain.handle('app:info', () => {
@@ -716,10 +727,10 @@ ipcMain.handle('app:info', () => {
 });
 ipcMain.handle('app:check-update', async () => {
   try {
-    const { checkUpdate } = require('../harness/updater');
-    const cur = app.getVersion ? app.getVersion() : require('../harness/version');
-    const res = await checkUpdate(cur);
-    return { ok: true, current: cur, latest: res.latest || '', update: !!res.update, url: res.url || '' };
+    const res = await appUpdate.check();
+    if (res.status === 'error') return { ok: false, error: res.error || '' };
+    const update = ['available', 'downloading', 'ready'].includes(res.status);
+    return { ok: true, current: res.current, latest: res.latest || '', update, url: res.url || '' };
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e) };
   }
@@ -1495,7 +1506,7 @@ ipcMain.handle('config:get', async (e) => {
   };
 });
 
-ipcMain.handle('sessions:list', async (e) => { requireTrusted(e); return sessionStore.list(); });
+ipcMain.handle('sessions:list', async (e) => { requireTrusted(e); return sessionStore.listAsync(); });
 
 // ---- MCP servers (settings UI CRUD) ----
 // Config shape (already read by harness/mcp.js startMcpServers):

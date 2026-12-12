@@ -1611,15 +1611,34 @@ function addDashboardChip(result) {
 // the render checked, and its first contact sheet as the preview.
 // Visual pages open INSIDE the app: the chat shows them live and this overlay
 // is an in-app viewer. Nothing here hands a page to an external browser.
-// Visual pages run as sandboxed iframes with an opaque origin; this CSP is
-// the belt to those suspenders: the page's own inline script and styles keep
-// working (steppers, pick widgets), but scripts get no network egress and
-// forms cannot post anywhere. Injected as a <meta> into the served copy.
+// The page stays in an opaque-origin sandbox, but is presented as an inline
+// artifact, not a mini browser. A tiny height reporter lets the host remove
+// the nested scrollbar while keeping page JS isolated from Muse and the net.
 const VISUAL_PAGE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'";
-function withPageCsp(html) {
+function withPageCsp(html, inlineArtifact = false) {
+  const resize = inlineArtifact ? `<script>(function(){const send=()=>parent.postMessage({type:'muse-visual-height',height:Math.ceil(Math.max(document.documentElement.scrollHeight,document.body?.scrollHeight||0))},'*');new ResizeObserver(send).observe(document.documentElement);if(document.body)new ResizeObserver(send).observe(document.body);addEventListener('load',send);setTimeout(send,80);setTimeout(send,500);})();<\/script>` : '';
   const meta = `<meta http-equiv="Content-Security-Policy" content="${VISUAL_PAGE_CSP}">`;
-  const m = /<head[^>]*>/i.exec(String(html || ''));
-  return m ? html.slice(0, m.index + m[0].length) + meta + html.slice(m.index + m[0].length) : meta + html;
+  const source = String(html || '');
+  const head = /<head[^>]*>/i.exec(source);
+  const secured = head ? source.slice(0, head.index + head[0].length) + meta + source.slice(head.index + head[0].length) : meta + source;
+  if (!resize) return secured;
+  return secured.includes('</body>') ? secured.replace(/<\/body>/i, `${resize}</body>`) : secured + resize;
+}
+function visualDocumentUrl(html) {
+  return URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+}
+function setVisualArtifactFrame(frame, html, inlineArtifact = true) {
+  const url = visualDocumentUrl(withPageCsp(html, inlineArtifact));
+  frame.addEventListener('load', () => URL.revokeObjectURL(url), { once: true });
+  frame.src = url;
+  if (!frame._visualHeightListener) {
+    frame._visualHeightListener = (event) => {
+      if (event.source !== frame.contentWindow || event.data?.type !== 'muse-visual-height') return;
+      const height = Number(event.data.height);
+      if (Number.isFinite(height)) frame.style.height = `${Math.max(160, Math.min(4000, height))}px`;
+    };
+    window.addEventListener('message', frame._visualHeightListener);
+  }
 }
 
 function openVisualInApp(pathStr) {
@@ -1654,54 +1673,66 @@ function openVisualInApp(pathStr) {
       ov._frame = frame;
     }
     ov.querySelector('#visual-overlay-title').textContent = String(pathStr || '').split(/[\\/]/).pop();
-    ov._frame.srcdoc = withPageCsp(res.html);
+    setVisualArtifactFrame(ov._frame, res.html, false);
     ov.focus();
   });
 }
 
 function addVisualPageChip(result) {
-  const el = document.createElement('div');
+  const el = document.createElement('section');
   el.className = 'sysnote action-chip visual-page';
+  el.setAttribute('aria-label', 'Interactive visual artifact');
+  const head = document.createElement('header');
+  head.className = 'visual-artifact-head';
   const label = document.createElement('span');
   label.className = 'q-label';
   const name = String(result.path || '').split(/[\\/]/).pop();
   const facts = [];
   if (result.report) facts.push(String(result.report).replace(/^Page:\s*/, ''));
-  if (result.check === 'passed') facts.push('check passed');
+  if (result.check === 'passed') facts.push('render checked');
   else if (result.check && !String(result.check).startsWith('skipped')) facts.push(String(result.check));
-  label.textContent = `visual page created: ${name}${facts.length ? ' · ' + facts.join(' · ') : ''}`;
-  const openBtn = document.createElement('button');
-  openBtn.className = 'q-btn';
-  openBtn.addEventListener('click', () => {
-    const open = frameWrap.classList.toggle('open');
-    openBtn.textContent = open ? 'shrink' : 'open';
-    frameWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  });
+  label.textContent = `${name}${facts.length ? ' · ' + facts.join(' · ') : ''}`;
   const folderBtn = document.createElement('button');
   folderBtn.className = 'q-btn';
   folderBtn.textContent = 'folder';
+  folderBtn.setAttribute('aria-label', `Show ${name} in its folder`);
   folderBtn.addEventListener('click', async () => {
     const r = await window.muse?.visualReveal?.(result.path);
     if (r && !r.ok) addSysNote(`could not reveal the page folder: ${String(r.error || 'unknown')}`, true);
   });
+  head.append(label, folderBtn);
   const frameWrap = document.createElement('div');
   frameWrap.className = 'visual-frame';
   const frame = document.createElement('iframe');
   frame.className = 'visual-embed';
-  frame.setAttribute('sandbox', 'allow-scripts');  // the kit page runs its steppers; it cannot touch the app
-  frame.title = `visual page: ${name}`;
+  frame.setAttribute('sandbox', 'allow-scripts');  // page JS stays away from Muse and keeps an opaque origin
+  frame.setAttribute('scrolling', 'no');
+  frame.title = `Interactive visual artifact: ${name}`;
+  frame.width = '100%';
+  frame.height = '320';
   frameWrap.append(frame);
-  el.append(label, openBtn, folderBtn, frameWrap);
-  // the page renders live in the chat; the contact sheet is only the fallback
+  el.append(head, frameWrap);
   const sheet = (result.images || [])[0];
-  window.muse?.visualRead?.(result.path).then((r) => {
-    if (r && r.ok && typeof r.html === 'string') { frame.srcdoc = withPageCsp(r.html); return; }
+  Promise.resolve(window.muse?.visualRead?.(result.path)).then((r) => {
+    if (r && r.ok && typeof r.html === 'string') { setVisualArtifactFrame(frame, r.html); return; }
     if (sheet && sheet.data) {
       const img = document.createElement('img');
       img.src = `data:${sheet.mimeType || 'image/png'};base64,${sheet.data}`;
-      img.alt = 'preview of the rendered page';
-      frameWrap.append(img);
+      img.alt = `Static preview of ${name}; interactive version could not be loaded`;
+      frameWrap.replaceChildren(img);
+    } else {
+      const error = document.createElement('p');
+      error.className = 'visual-artifact-error';
+      error.setAttribute('role', 'status');
+      error.textContent = `The visual artifact could not be loaded${r?.error ? `: ${String(r.error)}` : '.'}`;
+      frameWrap.replaceChildren(error);
     }
+  }).catch((error) => {
+    const note = document.createElement('p');
+    note.className = 'visual-artifact-error';
+    note.setAttribute('role', 'status');
+    note.textContent = `The visual artifact could not be loaded: ${String(error?.message || error)}`;
+    frameWrap.replaceChildren(note);
   });
   transcript.append(el);
   reveal(el, 8);
@@ -2563,6 +2594,52 @@ $('btn-check-update')?.addEventListener('click', async () => {
   } catch { status.textContent = tr('about.checkFailed', 'Could not reach the update server.'); }
   btn.disabled = false;
 });
+// Update button: appears in the navbar and in About when a newer release is
+// on GitHub. One click downloads it; the next restarts into the new version.
+// The portable exe cannot replace itself, so there the button opens the
+// release page instead.
+function renderAppUpdate(s) {
+  if (!s) return;
+  const navBtn = $('btn-app-update'), aboutBtn = $('btn-about-update'), status = $('about-update');
+  const show = ['available', 'downloading', 'ready'].includes(s.status);
+  let label = '', note = '';
+  if (s.status === 'available') {
+    label = s.mode === 'install' ? `Update to ${s.latest}` : `Get ${s.latest}`;
+    note = s.error ? `Download stopped: ${s.error}. Try again.` : `Version ${s.latest} is available.`;
+  } else if (s.status === 'downloading') {
+    label = `Downloading ${s.percent || 0}%`;
+    note = `Downloading version ${s.latest}. You can keep working.`;
+  } else if (s.status === 'ready') {
+    label = 'Restart to update';
+    note = `Version ${s.latest} is ready. Muse restarts to finish; your chats stay.`;
+  }
+  for (const btn of [navBtn, aboutBtn]) {
+    if (!btn) continue;
+    btn.hidden = !show;
+    btn.textContent = label;
+    btn.disabled = s.status === 'downloading';
+    btn.setAttribute('aria-busy', String(s.status === 'downloading'));
+  }
+  if (navBtn) navBtn.title = show ? note : '';
+  if (status && show) status.textContent = note;
+}
+async function onAppUpdateClick() {
+  const s = await window.muse.updateState?.();
+  if (!s) return;
+  if (s.status === 'ready') {
+    const r = await window.muse.installUpdate();
+    if (r && !r.ok && $('about-update')) $('about-update').textContent = r.error;
+    return;
+  }
+  const r = await window.muse.downloadUpdate();
+  if (r && !r.ok && $('about-update')) $('about-update').textContent = `Download failed: ${r.error}`;
+}
+$('btn-app-update')?.addEventListener('click', onAppUpdateClick);
+$('btn-about-update')?.addEventListener('click', onAppUpdateClick);
+if (typeof window.muse.onAppUpdate === 'function') {
+  window.muse.onAppUpdate(renderAppUpdate);
+  window.muse.updateState?.().then(renderAppUpdate).catch(() => {});
+}
 $('btn-open-data')?.addEventListener('click', async () => {
   const note = $('about-data-path');
   const r = await window.muse.openDataFolder?.();

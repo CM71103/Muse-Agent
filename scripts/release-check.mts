@@ -10,14 +10,38 @@ const require = createRequire(import.meta.url);
 const root = path.resolve(import.meta.dirname, '..');
 const digest = (data: Buffer | string) => crypto.createHash('sha256').update(data).digest('hex');
 const json = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'));
+function bunLock(file: string) {
+  const source = fs.readFileSync(file, 'utf8');
+  let out = '', quoted = false, escaped = false;
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    if (quoted) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') quoted = false;
+      continue;
+    }
+    if (ch === '"') { quoted = true; out += ch; continue; }
+    if (ch === ',') {
+      let next = i + 1;
+      while (/\s/.test(source[next] || '')) next++;
+      if (source[next] === '}' || source[next] === ']') continue;
+    }
+    out += ch;
+  }
+  return JSON.parse(out);
+}
 
 export function checkMetadata(pkg: any, lock: any) {
-  assert.equal(lock.name, pkg.name, 'Lockfile name differs from package.json');
-  assert.equal(lock.version, pkg.version, 'Lockfile version differs from package.json');
-  const locked = lock.packages?.[''];
-  assert.ok(locked, 'Lockfile root package is missing');
-  for (const key of ['name', 'version', 'dependencies', 'devDependencies', 'engines']) {
-    assert.deepEqual(locked[key], pkg[key], `Lockfile ${key} differs from package.json`);
+  const locked = lock.workspaces?.[''];
+  assert.ok(locked, 'Bun lockfile root workspace is missing');
+  assert.equal(locked.name, pkg.name, 'Lockfile name differs from package.json');
+  for (const key of ['dependencies', 'devDependencies']) {
+    assert.deepEqual(locked[key] || {}, pkg[key] || {}, `Lockfile ${key} differs from package.json`);
+  }
+  for (const [name, version] of Object.entries(pkg.overrides || {})) {
+    assert.deepEqual(lock.overrides?.[name], version, `Lockfile override ${name} differs from package.json`);
   }
 }
 
@@ -77,7 +101,8 @@ export function main(args: string[]) {
   const report = path.join(output, 'release-report.json');
   if (!args.length) fs.rmSync(report, { force: true });
   const pkg = json(path.join(root, 'package.json'));
-  checkMetadata(pkg, json(path.join(root, 'package-lock.json')));
+  const lockfile = path.join(root, 'bun.lock');
+  checkMetadata(pkg, bunLock(lockfile));
   const bunExecutable = process.env.npm_execpath;
   assert.ok(bunExecutable && /^bun(?:\.exe)?$/i.test(path.basename(bunExecutable)),
     'Run this check with bun run release:check so the renderer can be rebuilt');
@@ -86,7 +111,7 @@ export function main(args: string[]) {
   const tests = [path.join(root, 'app/harness/test'), path.join(root, 'app/renderer/test'), path.join(root, 'scripts/test')]
     .flatMap(directory => files(directory).filter(file => /\.test\.(?:js|ts|mts)$/.test(file)));
   const inputPaths = [...tests, path.join(root, 'scripts/build-renderer.mts'), ...files(path.join(root, 'scripts/renderer')),
-    path.join(root, 'package.json'), path.join(root, 'package-lock.json'), fileURLToPath(import.meta.url)];
+    path.join(root, 'package.json'), lockfile, fileURLToPath(import.meta.url)];
   const validationInputs = () => Object.fromEntries(inputPaths.map(file =>
     [path.relative(root, file).replaceAll('\\', '/'), digest(fs.readFileSync(file))]));
   const inputs = validationInputs();
@@ -132,7 +157,7 @@ export function main(args: string[]) {
     commit: git(['rev-parse', 'HEAD']), workingTree: git(['status', '--porcelain']),
     node: process.version, platform: process.platform, arch: process.arch, source: manifest, validationInputs: inputs,
     packageSha256: digest(fs.readFileSync(path.join(root, 'package.json'))),
-    lockfileSha256: digest(fs.readFileSync(path.join(root, 'package-lock.json'))),
+    lockfileSha256: digest(fs.readFileSync(lockfile)),
     checkerSha256: digest(fs.readFileSync(fileURLToPath(import.meta.url))),
     archiveSha256: digest(fs.readFileSync(archive)), executableSha256: digest(fs.readFileSync(exe)),
     scope: 'Unpacked Windows app; installer, portable launcher and visual UI behavior are not verified',

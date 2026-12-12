@@ -40,6 +40,12 @@ const EMBED_COOLDOWN_MS = 60000;
 // stops the per-turn hammering and repeated errors while still recovering.
 const EMBED_PERMANENT_COOLDOWN_MS = 600000;
 
+function asksAboutUserMemory(query) {
+  const text = String(query || '').toLowerCase().replace(/\s+/g, ' ');
+  return /\b(?:everything|anything|all)\b.{0,80}\b(?:know|remember|recall)\b.{0,80}\b(?:about me|me|my)\b/.test(text)
+    || /\bwhat\b.{0,50}\b(?:know|remember|recall)\b.{0,50}\b(?:about me|me|my)\b/.test(text);
+}
+
 // ---------- MemoryLayer ----------
 
 class MemoryLayer {
@@ -375,19 +381,25 @@ class MemoryLayer {
       if (!pin.ok) continue;    // pinned rows only — never use unpinned vectors
       let vec = row.embedding;
       if (!Array.isArray(vec)) continue;
+      const userOwned = row.provenance === 'user' && row.trust_tier === 'user' && Number(row.injection_risk || 0) === 0;
+      const profilePreference = userOwned && row.type === 'preference';
+      const explicitRecall = asksAboutUserMemory(query) && userOwned;
+      const alwaysInclude = profilePreference || explicitRecall;
       const sim = cosine(qv, vec);
-      if (!(sim > 0)) continue; // orthogonal or negative — skip
-      let score = sim;
+      if (!(sim > 0) && !alwaysInclude) continue; // orthogonal/negative rows need an explicit recall rule
+      let score = profilePreference ? 1 : sim;
       if (this.flags.adaptive_ranking) {
         const cc = (row.evidence && typeof row.evidence === 'object') ? row.evidence : {};
         const d = posterior.derive(cc, ctxKey, row.type || 'fact');
         score = scorer.score(sim, d.mu, d.sigma);
       }
+      if (profilePreference) score = 1;
       candidates.push({
         id: row.id, text: row.text, type: row.type, trust_tier: row.trust_tier, provenance: row.provenance,
         tokens: countTokens(row.text) + 6,   // ~ [cN] prefix + newline overhead
         sim,
         score,
+        alwaysInclude,
         status: 'active',
       });
     }

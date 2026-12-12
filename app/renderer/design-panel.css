@@ -36,6 +36,11 @@
 .design-chat-slot #transcript{padding:20px 13px;}
 .design-chat-slot footer{padding:10px;}
 .design-chat-slot .composer-meta{display:none;}
+/* The welcome heading sizes from the viewport (vw), but this column stays about
+   260-380px wide at any window size, so the heading and its mark overflowed it.
+   28px is the display minimum in DESIGN.md and fits the column. */
+.design-chat-slot .empty-head{flex-wrap:wrap;gap:8px;max-width:100%;}
+.design-chat-slot #empty h1{font-size:28px;}
 .design-canvas{grid-column:2;grid-row:1;display:flex;flex-direction:column;background:var(--color-card);}
 .design-canvas-toolbar{min-height:46px;flex-shrink:0;display:flex;flex-direction:column;gap:5px;padding:6px 10px;border-bottom:1px solid var(--color-border-soft);background:var(--color-background);}
 .design-canvas-primary,.design-site-tools{display:flex;align-items:center;gap:7px;min-width:0;flex-wrap:wrap;}

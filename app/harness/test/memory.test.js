@@ -415,6 +415,21 @@ test('requestContext: packs pinned rows, citation_map 1-based, payload hash stab
   assert.equal(ctx.clamp_reason, null);
 });
 
+test('requestContext: carries user preferences and honors explicit personal-memory recall', async (t) => {
+  const mem = mkLayer(t);
+  const unrelated = [-1, 0, 0, 0]; // deliberately below the cosine gate for mock query vectors
+  plantRow(mem, { id: 'profile-pref', type: 'preference', text: 'The user prefers concise explanations.', embedding: unrelated });
+  plantRow(mem, { id: 'user-fact', type: 'fact', text: 'The user lives in Vancouver and works as a product designer.', embedding: unrelated });
+  plantRow(mem, { id: 'tool-fact', type: 'fact', provenance: 'tool', trust_tier: 'derived', text: 'A tool observed an unrelated project detail.', embedding: unrelated });
+
+  const ordinary = await mem.requestContext('explain a generic topic', { contextLimit: 100000, otherInputTokens: 0, outputReserve: 256 });
+  assert.deepEqual(ordinary.packed_ids, ['profile-pref']);
+
+  const recall = await mem.requestContext('Based on everything you know about me, what patterns do you see?', { contextLimit: 100000, otherInputTokens: 0, outputReserve: 256 });
+  assert.deepEqual(new Set(recall.packed_ids), new Set(['profile-pref', 'user-fact']));
+  assert.equal(recall.packed_ids.includes('tool-fact'), false);
+});
+
 test('requestContext: no rows -> empty context, no turn, reason no_memories', async (t) => {
   const mem = mkLayer(t);
   const ctx = await mem.requestContext('anything', { contextLimit: 100000, otherInputTokens: 0, outputReserve: 256 });

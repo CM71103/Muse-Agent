@@ -187,6 +187,17 @@ test('research tools are network/side-effect class: they ask in Ask mode', () =>
   assert.equal(plan.decide({ tool: 'search_papers', args: { query: 'x' } }).decision, 'deny', 'plan mode blocks the network');
 });
 
+test('visual pages are the default when they materially clarify an explanation, without requiring a visual request', () => {
+  const { systemPrompt } = require('../agent');
+  const plain = systemPrompt({ llm: { model: 'm' } }, '', null, false, 'ask');
+  assert.doesNotMatch(plain, /AUTOMATIC VISUAL ROUTING/);
+  const visual = systemPrompt({ llm: { model: 'm' } }, '', null, false, 'ask', false, false, false, true);
+  assert.match(visual, /Do not wait for the user to request a visual/);
+  assert.match(visual, /create it by default/);
+  assert.match(visual, /Respect explicit requests for text-only or no visuals/);
+  assert.match(visual, /For borderline cases, answer directly in chat/);
+});
+
 test('the system prompt advertises research only when the tools exist', () => {
   const { systemPrompt } = require('../agent');
   const without = systemPrompt({ llm: { model: 'm' } }, '', null, false, 'ask');

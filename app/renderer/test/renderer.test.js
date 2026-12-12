@@ -26,7 +26,7 @@ function setup(overrides={}) {
   document.body=document.createElement('body');
   document.querySelectorAll=(sel)=>document.body.querySelectorAll(sel);
   let event, approval, resolved, designOptions, projectChange;const designEvents=[];const muse={onAgentEvent:cb=>event=cb,onApprovalRequest:cb=>approval=cb,onApprovalResolved:cb=>resolved=cb,onProjectChange:cb=>projectChange=cb,onSessionReset:()=>{},onQuestion:()=>()=>{},onApprovalExpired:()=>()=>{},cancel:async()=>({ok:true}),answerQuestion:async()=>({ok:true}),getConfig:async()=>({llm:{model:'test'},hands:{enabled:false},sentinel:{mode:'ask'}}),memoryStatus:async()=>({enabled:false}),listSessions:async()=>[],reset:async()=>({ok:true}),...overrides};
-  const window={muse,MuseDesign:{create:options=>{designOptions=options;return{busyChanged(){},setBusy:value=>designEvents.push({type:'busy',value}),agentEvent:value=>designEvents.push({type:value.type,name:value.name})};}},addEventListener:()=>{},confirm:()=>true};
+  const visualMessageListeners=[];const window={muse,MuseDesign:{create:options=>{designOptions=options;return{busyChanged(){},setBusy:value=>designEvents.push({type:'busy',value}),agentEvent:value=>designEvents.push({type:value.type,name:value.name})};}},addEventListener:(name,fn)=>{if(name==='message')visualMessageListeners.push(fn);},confirm:()=>true,visualMessageListeners};
   const c=vm.createContext({document,window,console,setTimeout:()=>{},setInterval:()=>1,clearInterval:()=>{},navigator:{clipboard:{writeText:async()=>{}}},Blob,URL});
   // Match real HTML script order: shared global scope must not redeclare names.
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../lib/i18n.js'),'utf8'),c);
@@ -38,6 +38,26 @@ function setup(overrides={}) {
   vm.runInContext(source,c);
   return {c,muse,nodes,event:ev=>event(ev),approval:req=>approval(req),resolved:result=>resolved(result),projectChange:()=>projectChange,designOptions:()=>designOptions,designEvents,run:s=>vm.runInContext(s,c)};
 }
+test('visual artifacts render as full-width interactive content, not a framed mini-browser',async()=>{
+ const t=setup({visualRead:async()=>({ok:true,html:'<!doctype html><html><head></head><body><main><button>Next step</button></main></body></html>'})});
+ t.run("addVisualPageChip({path:'gateway-flow.html',report:'1 figure · 1 flow',check:'passed'})");
+ await new Promise(resolve=>setImmediate(resolve));
+ const artifact=t.nodes.get('transcript').children.at(-1);
+ assert.equal(artifact.tagName,'section');assert.equal(artifact.className,'sysnote action-chip visual-page');
+ const iframe=artifact.descendants().find(n=>n.tagName==='iframe');assert.ok(iframe);
+ assert.equal(iframe.sandbox,'allow-scripts');assert.equal(iframe.scrolling,'no');assert.equal(iframe.srcdoc,undefined);
+ assert.match(iframe.src,/^blob:/);assert.match(iframe.title,/Interactive visual artifact/);
+ assert.ok(artifact.descendants().some(n=>n.textContent==='folder'));
+ assert.equal(artifact.descendants().some(n=>n.textContent==='open'||n.textContent==='shrink'),false);
+ const listeners=t.c.window.visualMessageListeners;
+ assert.ok(listeners?.length);
+ iframe.contentWindow={};
+ listeners[0]({source:iframe.contentWindow,data:{type:'muse-visual-height',height:840}});
+ assert.equal(iframe.style.height,'840px');
+ listeners[0]({source:{},data:{type:'muse-visual-height',height:1200}});
+ assert.equal(iframe.style.height,'840px','another frame cannot resize the artifact');
+});
+
 test('send rejection clears busy, thinking and disabled controls',async()=>{const t=setup({send:async()=>{throw Error('offline');}});await t.run("input.value='hello'; submit()");assert.equal(t.run('busy'),false);assert.equal(t.run('thinkingEl'),null);assert.equal(t.nodes.get('send').disabled,false);assert.equal(t.run('transcriptMessages[0].text'),'hello');});
 test('task status explains thinking, response writing and tool use accessibly',()=>{const t=setup();t.run('showThinking(true)');let status=t.nodes.get('transcript').children.at(-1);assert.equal(status.role,'status');assert.equal(status['aria-live'],'polite');assert.equal(status.children[0].textContent,'Thinking…');t.event({type:'delta',text:'Hello'});assert.equal(status.children[0].textContent,'Writing response…');t.event({type:'tool_call',name:'read_file',id:'tool-1',args:{}});assert.equal(status.children[0].textContent,'Using read file…');t.event({type:'done'});assert.equal(t.run('thinkingEl'),null);});
 test('design studio receives agent phases and busy transitions for live progress',()=>{const t=setup();t.run('setBusy(true)');t.event({type:'tool_call',name:'run_command',id:'tool-1',args:{}});t.event({type:'tool_result',name:'run_command',id:'tool-1',result:{ok:true}});t.event({type:'done'});assert.deepEqual(t.designEvents.map(event=>event.type),['busy','tool_call','tool_result','done','busy']);assert.equal(t.designEvents[1].name,'run_command');assert.equal(t.designEvents[0].value,true);assert.equal(t.designEvents.at(-1).value,false);});
@@ -108,6 +128,12 @@ test('connection form validates before IPC and tab actions match immediate works
  assert.equal(calls,0);assert.match(t.nodes.get('settings-err').textContent,/enter a model/);
  t.nodes.get('tab-workspace').click();assert.equal(t.nodes.get('btn-save').hidden,true);
  t.nodes.get('tab-connection').click();assert.equal(t.nodes.get('btn-save').hidden,false);
+});
+
+test('settings model library is exempt from the backdrop visibility mask',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+ assert.match(html,/body\.settings-open > #model-menu-settings\s*\{visibility:visible\}/);
+ assert.match(html,/<section id="model-menu-settings" class="model-picker-menu"/);
 });
 
 test('model discovery supplies selectable choices without marking a connection as saved or tested',async()=>{

@@ -134,6 +134,67 @@ function list() {
   return out;
 }
 
+// Sidebar catalog reads must not replay every transcript on Electron's main
+// thread. JSONL metadata and sequence numbers are enough; snapshots are counted
+// from their header without parsing their embedded history. Concurrent async
+// reads keep the first catalog build responsive even for large session stores.
+async function listAsync() {
+  const dir = sessionsDir();
+  let names;
+  try { names = await fs.promises.readdir(dir); }
+  catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+  const files = new Map();
+  for (const name of names) {
+    const legacy = name.endsWith('.json');
+    if (!legacy && !name.endsWith('.jsonl')) continue;
+    const id = name.slice(0, legacy ? -5 : -6);
+    try { checkId(id); } catch { continue; }
+    const prior = files.get(id);
+    if (!prior || (!legacy && prior.legacy)) files.set(id, { id, legacy });
+  }
+
+  const entries = [];
+  const items = Array.from(files.values());
+  let next = 0;
+  const workers = Array.from({ length: Math.min(32, items.length) }, async () => {
+    while (next < items.length) {
+      const item = items[next++];
+      const file = item.legacy ? legacyFile(item.id) : jsonlFile(item.id);
+      try {
+        const [data, stat] = await Promise.all([fs.promises.readFile(file, 'utf8'), fs.promises.stat(file)]);
+        let entry;
+        if (item.legacy) {
+          const s = JSON.parse(data);
+          entry = { id: s.id || item.id, title: s.title || 'untitled', created: s.created || null,
+            updatedAt: s.updatedAt || stat.mtime.toISOString(), turns: Array.isArray(s.history) ? s.history.length : 0, projectId: s.projectId || null };
+        } else {
+          let meta = null, lastSeq = -1, turns = 0;
+          for (const line of data.split('\n')) {
+            if (/^\s*\{\s*"kind"\s*:\s*"meta"/.test(line)) {
+              try { meta = JSON.parse(line); } catch { /* skip a torn/corrupt metadata line */ }
+              continue;
+            }
+            const snapshot = /^\s*\{\s*"kind"\s*:\s*"snapshot"\s*,\s*"seq"\s*:\s*(\d+)/.exec(line);
+            if (snapshot) { lastSeq = Number(snapshot[1]); turns = lastSeq; continue; }
+            const message = /^\s*\{\s*"kind"\s*:\s*"m"\s*,\s*"seq"\s*:\s*(\d+)/.exec(line);
+            if (message) {
+              const seq = Number(message[1]);
+              if (seq > lastSeq) { lastSeq = seq; turns++; }
+            }
+          }
+          entry = { id: (meta && meta.id) || item.id, title: (meta && meta.title) || 'untitled',
+            created: (meta && meta.created) || null, updatedAt: stat.mtime.toISOString(), turns,
+            projectId: (meta && meta.projectId) || null };
+        }
+        entries.push(entry);
+      } catch { /* skip corrupt, deleted, or concurrently replaced files */ }
+    }
+  });
+  await Promise.all(workers);
+  entries.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  return entries;
+}
+
 // --- write side ---
 
 function appendLine(file, rec) {
@@ -262,4 +323,4 @@ function titleFromHistory(history) {
   return '';
 }
 
-module.exports = { list, load, save, remove, newId, saveSummary, appendReceipt, titleFromText, titleFromHistory, sessionsDir, SUMMARY_FULL_MAX, SUMMARY_COMPACT_MAX };
+module.exports = { list, listAsync, load, save, remove, newId, saveSummary, appendReceipt, titleFromText, titleFromHistory, sessionsDir, SUMMARY_FULL_MAX, SUMMARY_COMPACT_MAX };

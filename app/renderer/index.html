@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self' file: muse-preview: http://127.0.0.1:*;"><title>Muse Studio</title><style>
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self' blob: data: file: muse-preview: http://127.0.0.1:*;"><title>Muse Studio</title><style>
 /* ============================================================================
    Muse Studio: design system (Terax port: frame/pane model, grayscale-first)
    §8 tokens · §9 interaction protocol · vanilla CSS, no build step.
@@ -606,6 +606,7 @@ footer{padding:18px 26px 22px}
    mistaken for a collision with it. */
 body.settings-open > *:not(#backdrop),
 body.mobile-history-open > *:not(.history):not(#history-backdrop){visibility:hidden}
+body.settings-open > #model-menu-settings{visibility:visible}
 #settings{background:var(--color-surface-floating);color:var(--color-foreground);width:min(880px,95vw);max-height:90vh;overflow:auto;border-radius:var(--radius-floating);box-shadow:var(--shadow-floating)}
 #settings>h2{font-size:21px;padding:24px 30px 0;margin-bottom:16px}
 .settings-layout{display:grid;grid-template-columns:170px 1fr;min-height:360px}
@@ -1063,6 +1064,7 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
     </div>
     <div class="navbar-side right">
       <div class="right">
+        <button type="button" id="btn-app-update" class="btn-primary" hidden>Update</button>
         <span class="tag" id="tag-model" data-i18n="tag.loadingModel" data-tip="Model · connection details">Loading model</span>
         <span class="tag" id="tag-sentinel" data-i18n="tag.safetyAsk">Safety: ask</span>
         <button id="btn-project">Attach folder</button>
@@ -1378,6 +1380,7 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
             <div class="settings-card-heading"><span class="settings-card-icon" aria-hidden="true">✳</span><div><h4 id="about-version">Muse Agent</h4><p id="about-runtime">Desktop app</p></div></div>
             <div class="row">
               <button type="button" id="btn-check-update">Check for updates</button>
+              <button type="button" id="btn-about-update" class="btn-primary" hidden>Update</button>
               <span id="about-update" role="status" class="hint"></span>
             </div>
           </div>

@@ -9,13 +9,15 @@ import { checkMetadata, sourceManifest, verifyArchive } from '../release-check.m
 const require = createRequire(import.meta.url);
 const asar = require('@electron/asar');
 
-test('release metadata rejects version and dependency drift', () => {
-  const pkg = { name: 'fixture', version: '1.2.3', dependencies: { sqlite: '^1' } };
-  const lock = { ...pkg, packages: { '': structuredClone(pkg) } };
+test('release metadata rejects Bun lockfile dependency and override drift', () => {
+  const pkg = { name: 'fixture', version: '1.2.3', dependencies: { sqlite: '^1' }, overrides: { minimatch: '11.0.1' } };
+  const lock = { overrides: { minimatch: '11.0.1' }, workspaces: { '': { name: pkg.name, dependencies: structuredClone(pkg.dependencies) } } };
   checkMetadata(pkg, lock);
-  assert.throws(() => checkMetadata(pkg, { ...lock, version: '1.0.0' }), /version/);
-  lock.packages[''].dependencies.sqlite = '^2';
+  lock.workspaces[''].dependencies.sqlite = '^2';
   assert.throws(() => checkMetadata(pkg, lock), /dependencies/);
+  lock.workspaces[''].dependencies.sqlite = '^1';
+  lock.overrides.minimatch = '11.0.2';
+  assert.throws(() => checkMetadata(pkg, lock), /override minimatch/);
 });
 
 test('archive verification detects stale source, unexpected files and local config', async t => {
