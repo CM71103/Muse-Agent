@@ -26,15 +26,18 @@ function createSettingsPanel(options: { visibleModels?: () => string[] } = {}) {
     (el('settings-close') as HTMLButtonElement).disabled = saving;
     for (const id of [...fieldIds, 'btn-fetch', 'btn-eye', 'btn-embed-eye']) (el(id) as HTMLInputElement).disabled = saving || !loaded;
     const pendingEmbedKey = !!input('f-embed-key').value.trim();
-    input('f-embed-key').placeholder = savedEmbedKey ? '•••••••• · saved key' : 'Enter a key, or use the chat key';
+    // No embeddings URL means the built-in model, which needs no key at all.
+    const builtIn = !input('f-embed-base').value.trim();
+    input('f-embed-key').placeholder = savedEmbedKey ? '•••••••• · saved key' : builtIn ? 'Not needed for the built-in model' : 'Enter a key, or use the chat key';
     (el('btn-embed-eye') as HTMLButtonElement).disabled = saving || !loaded || !pendingEmbedKey;
-    el('embed-key-state').textContent = !loaded ? 'Checking…' : pendingEmbedKey ? 'Not saved yet' : savedEmbedKey ? 'Key saved' : 'Using chat key';
-    el('embed-key-state').setAttribute('data-state', pendingEmbedKey ? 'pending' : savedEmbedKey ? 'saved' : 'fallback');
+    el('embed-key-state').textContent = !loaded ? 'Checking…' : pendingEmbedKey ? 'Not saved yet' : builtIn ? 'Not needed' : savedEmbedKey ? 'Key saved' : 'Using chat key';
+    el('embed-key-state').setAttribute('data-state', pendingEmbedKey ? 'pending' : builtIn || savedEmbedKey ? 'saved' : 'fallback');
     el('embed-key-hint').textContent = pendingEmbedKey
       ? 'Click Save connection to store this key securely and use it next time.'
+      : builtIn ? 'The built-in model runs on this computer and needs no key.'
       : savedEmbedKey ? 'Your embedding key is saved securely and reused automatically. You do not need to enter it again. Type here only to replace it.'
       : 'No separate embedding key is saved. Muse uses your chat API key.';
-    el('embed-key-summary').textContent = savedEmbedKey ? 'Key saved · reused automatically' : 'Optional · customize how Muse recalls context';
+    el('embed-key-summary').textContent = builtIn ? 'Built-in model · free, no key needed' : savedEmbedKey ? 'Key saved · reused automatically' : 'Custom embedding endpoint';
     (el('btn-fetch') as HTMLButtonElement).disabled = saving || fetching || !loaded;
     el('settings').setAttribute('aria-busy', String(saving || !loaded));
   }

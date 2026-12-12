@@ -14,6 +14,7 @@ const crypto = require('crypto');
 const { openStore } = require('./adapters/store');
 const { countTokens } = require('./adapters/tokenizer');
 const { embed, checkRowPin, cosine } = require('./adapters/embeddings');
+const localEmbed = require('./adapters/local-embed');
 const { pack } = require('./core/packer');
 const { templatePayload, parseCitations } = require('./core/evidence');
 const posterior = require('./core/posterior');
@@ -29,6 +30,10 @@ const prompts = require('./prompts/prompts');
 // lineage (spec §2 prompts: changing them starts a new evidence version).
 // v2 records the final answer across the full tool loop, rather than its first reply.
 const EVIDENCE_VERSION_SEED = '2';
+
+// Cosine where the built-in model (BGE-small) places unrelated text; measured
+// on mixed personal and project notes: unrelated median 0.47, matches ~0.67.
+const LOCAL_SIM_FLOOR = 0.45;
 
 // How long the embeddings circuit breaker stays open after a 429 with no
 // Retry-After. Long enough to cross a provider's rolling per-minute window.
@@ -73,13 +78,23 @@ class MemoryLayer {
     try { this.projectId = this._resolveProject(opts.cwd, opts.projectId || m.project_id, !!opts.allowFolderScope); }
     catch (e) { this.store.close(); throw e; }
     this.lastError = this.projectId ? null : 'MEMORY_SCOPE_REQUIRED: select a project folder or an explicit personal scope';
-    this.embed = opts.embed || embed;
+    // Embedding provider. "local" is the model shipped with the app (free, no
+    // key, offline) and the default whenever no embedding endpoint is set, so
+    // a fresh install has working memory. "remote" is any OpenAI-compatible
+    // /embeddings endpoint: chosen by embed_provider = "remote" or by setting
+    // embed_base_url. Unknown values fail closed to remote's explicit config.
+    const wantsLocal = !opts.embed && !opts.embedBaseUrl && String(m.embed_provider || (m.embed_base_url ? 'remote' : 'local')).toLowerCase() === 'local';
+    const local = wantsLocal && localEmbed.usesLocal(m);
+    this.embed = opts.embed || (local ? localEmbed.localEmbed : embed);
 
     // embedding config: memory.embed_* overrides, else the chat endpoint + key
     // embed_dims=0/absent = auto-detect from the first successful call; the
     // adopted value persists in store meta and is restored here on restart.
     const storedDims = (() => { try { return Number(this.store.getMeta('embed:dims')) || 0; } catch { return 0; } })();
-    this.emb = {
+    this.emb = local ? {
+      local: true, baseUrl: '', apiKey: '',
+      model: localEmbed.LOCAL_MODEL, dims: localEmbed.LOCAL_DIMS, generation: 'local-v1',
+    } : {
       baseUrl: opts.embedBaseUrl || m.embed_base_url || llm.base_url,
       apiKey: opts.embedApiKey || m.embed_api_key || llm.api_key ||
         process.env[llm.api_key_env || 'MUSE_LLM_API_KEY'] || '',
@@ -87,6 +102,13 @@ class MemoryLayer {
       dims: Number(m.embed_dims) || storedDims || 0,
       generation: m.embed_generation || 'v1',
     };
+    // BGE puts unrelated text near cosine 0.45, where hosted models put it
+    // near 0. Similarities are rescaled from that floor so score_cutoff and
+    // cluster_floor mean the same thing for every provider.
+    this.simFloor = local ? LOCAL_SIM_FLOOR : 0;
+    if (wantsLocal && !local) {
+      this.lastError = 'built-in embedding model missing: memory uses the remote endpoint settings';
+    }
     // extraction LLM: layer-owned endpoint config (defaults to the chat path)
     this.xllm = {
       baseUrl: m.llm_base_url || llm.base_url || '',
@@ -103,7 +125,7 @@ class MemoryLayer {
     // embeddings circuit breaker: { openUntil, reason, detail } or null
     this._embBreaker = null;
 
-    // policy version: flags default false (Phase 0 baseline). Any change is
+    // policy version: flags default true; an explicit false restores the Phase 0 baseline. Any change is
     // recorded as a new policy/evidence version (§9).
     this.flags = policy.flagsFrom(m);
     this.fixedBudget = Number(m.budget_tokens ?? 1200);
@@ -262,8 +284,15 @@ class MemoryLayer {
     try { this.store.setMeta('embed:dims', String(d)); } catch {}
   }
 
+  // Raw cosine → provider-independent similarity (see LOCAL_SIM_FLOOR).
+  _calibrate(sim) {
+    if (!this.simFloor) return sim;
+    return Math.max(0, (sim - this.simFloor) / (1 - this.simFloor));
+  }
+
   async _embedCapped(texts) {
-    if (this._capRemaining() <= 0) {
+    // The daily cap limits provider spend; the built-in model costs nothing.
+    if (!this.emb.local && this._capRemaining() <= 0) {
       const e = new Error('daily_token_cap_exceeded'); e.code = 'TOKEN_CAP'; throw e;
     }
     const blocked = this._embedBreakerOpen();
@@ -361,8 +390,10 @@ class MemoryLayer {
       try {
         const cents = this._centroids();
         if (cents.length) {
-          const a = policy.assignCluster(qv, cents, this.clusterFloor);
-          cluster = a.cluster; assignmentSimilarity = a.similarity;
+          // cluster_floor is on the calibrated scale; compare in raw cosine.
+          const rawFloor = this.simFloor + this.clusterFloor * (1 - this.simFloor);
+          const a = policy.assignCluster(qv, cents, rawFloor);
+          cluster = a.cluster; assignmentSimilarity = a.similarity == null ? null : this._calibrate(a.similarity);
         }
       } catch (e) { this.lastError = `clustering failed: ${e.message}`; }
     }
@@ -385,7 +416,7 @@ class MemoryLayer {
       const profilePreference = userOwned && row.type === 'preference';
       const explicitRecall = asksAboutUserMemory(query) && userOwned;
       const alwaysInclude = profilePreference || explicitRecall;
-      const sim = cosine(qv, vec);
+      const sim = this._calibrate(cosine(qv, vec));
       if (!(sim > 0) && !alwaysInclude) continue; // orthogonal/negative rows need an explicit recall rule
       let score = profilePreference ? 1 : sim;
       if (this.flags.adaptive_ranking) {
@@ -818,7 +849,7 @@ class MemoryLayer {
     if (!projectId) return { embedded: 0, refused: 'memory_scope_required' };
     const pending = this.store.listMemories(projectId).filter(m => m.status === 'pending_embed');
     if (!pending.length) return { embedded: 0 };
-    if (this._capRemaining() <= 0) {
+    if (!this.emb.local && this._capRemaining() <= 0) {
       return { embedded: 0, refused: 'daily_token_cap_exceeded', pending: pending.length };
     }
     const totals = { embedded: 0, quarantined: 0, rejected: [], rows: [], pending: 0 };

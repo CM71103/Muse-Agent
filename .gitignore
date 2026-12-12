@@ -14,3 +14,6 @@ debug.log
 edit-test/
 integrity-test/
 release-verified/
+
+# Built-in embedding model, fetched and verified by scripts/fetch-embed-model.mts
+models/

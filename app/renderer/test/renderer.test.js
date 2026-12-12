@@ -74,7 +74,7 @@ function editSetting(t,id,value){t.nodes.get(id).value=value;for(const fn of t.n
 const saveConnection=t=>t.nodes.get('btn-save').listeners.click[0]();
 
 test('embedding key is visibly saved after saving, reopening, and a fresh renderer without resending it',async()=>{
- let stored=false;const patches=[];const bridge={getSettings:async()=>({...connectionSettings,embed_key_set:stored}),
+ let stored=false;const patches=[];const bridge={getSettings:async()=>({...connectionSettings,embed_base_url:'https://embed.fixture/v1',embed_key_set:stored}),
  saveSettings:async patch=>{patches.push(patch);if(patch.embed_api_key)stored=true;return {ok:true,model:patch.model};}};
  const t=setup(bridge);await t.run('openSettings()');assert.equal(t.nodes.get('embed-key-state').textContent,'Using chat key');
  editSetting(t,'f-embed-key','synthetic-embedding-key');assert.equal(t.nodes.get('embed-key-state').textContent,'Not saved yet');
@@ -87,6 +87,13 @@ test('embedding key is visibly saved after saving, reopening, and a fresh render
  editSetting(t,'model-list','another-model');await saveConnection(t);assert.equal(Object.hasOwn(patches[1],'embed_api_key'),false);
  const fresh=setup(bridge);await fresh.run('openSettings()');assert.equal(fresh.nodes.get('embed-key-state').textContent,'Key saved');
  assert.equal(fresh.nodes.get('f-embed-key').value,'');assert.doesNotMatch(fresh.nodes.get('embed-key-hint').textContent,/synthetic-embedding-key/);
+});
+
+test('with no embeddings URL the built-in model needs no key',async()=>{
+ const t=setup({getSettings:async()=>({...connectionSettings,embed_base_url:'',embed_key_set:false})});
+ await t.run('openSettings()');assert.equal(t.nodes.get('embed-key-state').textContent,'Not needed');
+ assert.match(t.nodes.get('embed-key-hint').textContent,/built-in model/);assert.match(t.nodes.get('embed-key-summary').textContent,/free, no key/);
+ editSetting(t,'f-embed-base','https://embed.fixture/v1');assert.equal(t.nodes.get('embed-key-state').textContent,'Using chat key');
 });
 
 test('failed embedding-key save is never shown as stored and retains the entry for retry',async()=>{
@@ -380,7 +387,7 @@ test('Auto status shows approval-free commands instead of the static Ask label',
  assert.match(t.nodes.get('mode-safety-note').textContent,/without approval prompts/);
  assert.doesNotMatch(t.nodes.get('mode-toggle').title,/shell still asks/);
 });
-test('memory health export and flags report errors without undefined sub',async()=>{const t=setup({memoryExport:async()=>({ok:false,error:'export fail'}),memoryFlags:async()=>({ok:false,error:'flag fail'})});t.run('renderHealth({}); renderFlagToggles({})');const rows=t.nodes.get('mem-rows');const flags=rows.children[0];await flags.children[1].listeners.click[0]();assert.equal(t.nodes.get('mem-status').textContent,'flag fail');const health=rows.children[1];const actions=health.children.at(-1);await actions.children[0].listeners.click[0]();assert.equal(t.nodes.get('mem-status').textContent,'export fail');});
+test('memory health export reports errors; adaptive flags are status, not switches',async()=>{const t=setup({memoryExport:async()=>({ok:false,error:'export fail'})});t.run("renderHealth({}); renderFlagToggles({flags:{adaptive_ranking:true,adaptive_budget:true,query_clustering:true}})");const rows=t.nodes.get('mem-rows');const flags=rows.children[0];assert.deepEqual(flags.children.slice(1).map(c=>c.textContent),['adaptive ranking: on','adaptive budget: on','query clustering: on']);assert.ok(flags.children.every(c=>!(c.listeners&&c.listeners.click)),'always-on flags offer nothing to click');const health=rows.children[1];const actions=health.children.at(-1);await actions.children[0].listeners.click[0]();assert.equal(t.nodes.get('mem-status').textContent,'export fail');});
 test('command search and session-only preferences remain local',()=>{const t=setup();
 
 t.nodes.get('palette-query').value='export';t.run('renderCommands()');assert.equal(t.nodes.get('palette-results').children.length,1);assert.match(t.nodes.get('palette-results').children[0].textContent,/Export/);assert.doesNotMatch(source,/localStorage|sessionStorage|indexedDB/);});

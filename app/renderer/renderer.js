@@ -2503,7 +2503,6 @@ function renderHealth(st) {
 }
 
 function renderFlagToggles(st) {
-  const sub = $('mem-status');
   const flags = st.flags || {};
   const names = { adaptive_ranking: 'adaptive ranking', adaptive_budget: 'adaptive budget', query_clustering: 'query clustering' };
   const row = document.createElement('div');
@@ -2512,17 +2511,12 @@ function renderFlagToggles(st) {
   label.className = 'mh-k';
   label.textContent = 'policy flags';
   row.append(label);
+  // Always on in the app: shown as status, not as switches.
   for (const [k, disp] of Object.entries(names)) {
-    const b = document.createElement('button');
-    b.className = 'mr-btn' + (flags[k] ? ' safe' : '');
-    b.textContent = `${disp}: ${flags[k] ? 'on' : 'off'}`;
-    b.title = 'Flag change starts a new evidence version; disabling restores baseline serving (nothing deleted).';
-    b.addEventListener('click', async () => {
-      const r = await window.muse.memoryFlags({ [k]: !flags[k] });
-      if (r.ok) openMemory();
-      else sub.textContent = r.error || 'flag change refused';
-    });
-    row.append(b);
+    const s = document.createElement('span');
+    s.className = 'mr-btn' + (flags[k] ? ' safe' : '');
+    s.textContent = `${disp}: ${flags[k] ? 'on' : 'off'}`;
+    row.append(s);
   }
   $('mem-rows').prepend(row);
 }

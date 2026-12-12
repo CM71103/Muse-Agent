@@ -1243,16 +1243,16 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
           <details id="connection-advanced" class="settings-card settings-advanced">
           <summary><span class="settings-card-icon" aria-hidden="true">✧</span><span class="settings-advanced-label">Memory embeddings</span><span class="settings-expand" aria-hidden="true">＋</span><small id="embed-key-summary">Optional · customize how Muse recalls context</small></summary>
           <div class="settings-advanced-body">
-          <p class="sub" style="margin-top:0" data-i18n="settings.embedSub">Turns memories into vectors so old context can be recalled. Left empty, embeddings ride the chat endpoint above. Set these only if that endpoint has no /embeddings.</p>
+          <p class="sub" style="margin-top:0" data-i18n="settings.embedSub">Muse recalls old context with a model built into the app. It runs on this computer, costs nothing and needs no key. Fill these in only to use a provider's embedding model instead.</p>
           <div class="field">
             <label for="f-embed-base" data-i18n="settings.embedUrl">Embeddings URL</label>
-            <input id="f-embed-base" data-i18n-placeholder="settings.embedUrlPlaceholder" placeholder="same as chat base URL" spellcheck="false">
-            <div class="hint" data-i18n="settings.embedUrlHint">e.g. https://api.openai.com/v1: leave empty to reuse the chat endpoint.</div>
+            <input id="f-embed-base" data-i18n-placeholder="settings.embedUrlPlaceholder" placeholder="Built-in model" spellcheck="false">
+            <div class="hint" data-i18n="settings.embedUrlHint">For example https://api.openai.com/v1. Leave empty to keep the built-in model.</div>
           </div>
           <div class="field">
             <label for="f-embed-model" data-i18n="settings.embedModel">Embedding model</label>
             <input id="f-embed-model" data-i18n-placeholder="settings.embedModelPlaceholder" placeholder="text-embedding-3-small" spellcheck="false">
-            <div class="hint" data-i18n="settings.embedModelHint">Pick an embedding model your provider actually serves: not every endpoint lists them.</div>
+            <div class="hint" data-i18n="settings.embedModelHint">Used with the URL above. Pick a model your provider serves; not every endpoint lists them.</div>
           </div>
           <div class="field">
             <label for="f-embed-key" data-i18n="settings.embedKey">Embeddings API key</label>

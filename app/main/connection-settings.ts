@@ -75,6 +75,11 @@ function extractionConfig(cfg: Config) {
 }
 
 function embeddingSettingsChanged(memory: any, cfg: Config) {
+  // Switching between the built-in model and an endpoint is always a change;
+  // with the built-in model the endpoint fields below do not apply.
+  const local = require('../memory/adapters/local-embed').usesLocal(cfg.memory);
+  if (!!memory.emb.local !== local) return true;
+  if (local) return false;
   const expected = {
     baseUrl: cfg.memory.embed_base_url || cfg.llm.base_url || '',
     apiKey: cfg.memory.embed_api_key || cfg.llm.api_key || process.env[cfg.llm.api_key_env || 'MUSE_LLM_API_KEY'] || '',

@@ -8,6 +8,7 @@ const { DEFAULTS, deepMerge, apiKey } = require('../config.js');
 const { LlmClient } = require('../llm.js');
 const { originOf } = require('../models.js');
 const helpers = require('../../main/connection-settings.ts');
+const { usesLocal } = require('../../memory/adapters/local-embed');
 const source = fs.readFileSync(path.join(__dirname, '../../main/index.js'), 'utf8');
 
 function fixture(options: any = {}) {
@@ -29,7 +30,7 @@ function fixture(options: any = {}) {
   let finishDrain: (() => void) | null = null;
   const memoryFor = (value: any) => ({
     cfg: value, memCfg: value.memory, xllm: helpers.extractionConfig(value),
-    emb: { baseUrl: value.memory.embed_base_url || value.llm.base_url, apiKey: value.memory.embed_api_key || value.llm.api_key,
+    emb: { local: usesLocal(value.memory), baseUrl: value.memory.embed_base_url || value.llm.base_url, apiKey: value.memory.embed_api_key || value.llm.api_key,
       model: value.memory.embed_model, dims: 1024, generation: value.memory.embed_generation || 'v1' },
     close: () => {
       trace.push('close');
@@ -139,7 +140,7 @@ test('real embedding changes await the existing drain before rebuilding', async 
 
 for (const change of ['base_url', 'api_key']) {
   test(`chat ${change} changes rebuild memory when embeddings use that fallback`, async () => {
-    const f = fixture({ memory: { embed_base_url: '' }, keys: { embed: '' } });
+    const f = fixture({ memory: { embed_base_url: '', embed_provider: 'remote' }, keys: { embed: '' } });
     const result = await f.save({ [change]: change === 'base_url' ? 'https://different.fixture/v1' : 'different-key', api_key: 'different-key', visible_models: ['chat-old'] });
     assert.equal(result.ok, true); assert.equal(result.memory_reinitialized, true); assert.ok(f.trace.includes('rebuild'));
   });
@@ -152,11 +153,13 @@ test('auto-detected dimensions do not trigger an unnecessary memory rebuild', as
 });
 
 test('endpoint and key fallback are evaluated independently', async () => {
+  // embed_provider = "remote" with no embeddings URL keeps the old behaviour:
+  // embeddings ride the chat endpoint.
   for (const scenario of [
     { memory: {}, keys: { embed: '' }, patch: { api_key: 'new-chat' }, changed: true },
-    { memory: { embed_base_url: '' }, keys: {}, patch: { base_url: 'https://chat.fixture/other/v1' }, changed: true },
+    { memory: { embed_base_url: '', embed_provider: 'remote' }, keys: {}, patch: { base_url: 'https://chat.fixture/other/v1' }, changed: true },
     { memory: {}, keys: { embed: '' }, patch: { base_url: 'https://chat.fixture/other/v1' }, changed: false },
-    { memory: { embed_base_url: '' }, keys: {}, patch: { api_key: 'new-chat' }, changed: false },
+    { memory: { embed_base_url: '', embed_provider: 'remote' }, keys: {}, patch: { api_key: 'new-chat' }, changed: false },
   ]) {
     const f = fixture(scenario); const result = await f.save({ ...scenario.patch, visible_models: ['chat-old'] });
     assert.equal(result.ok, true); assert.equal(result.memory_reinitialized, scenario.changed);
@@ -219,4 +222,18 @@ test('active loaded config path is persisted instead of selecting a different fi
   const f = fixture({ configFile: 'active-config-fixture.toml' });
   assert.equal((await f.save({ model: 'new-chat' })).ok, true);
   assert.deepEqual(f.persistedPaths, ['active-config-fixture.toml']);
+});
+
+test('the built-in embedding model ignores chat endpoint changes', { skip: !require('../../memory/adapters/local-embed').available() }, async () => {
+  for (const patch of [{ base_url: 'https://chat.fixture/other/v1' }, { api_key: 'new-chat' }]) {
+    const f = fixture({ memory: { embed_base_url: '' }, keys: {} });
+    const result = await f.save({ ...patch, visible_models: ['chat-old'] });
+    assert.equal(result.ok, true);
+    assert.equal(result.memory_reinitialized, false, 'local memory does not depend on the chat endpoint');
+  }
+  const f = fixture({ memory: { embed_base_url: '' }, keys: {} });
+  const switched = await f.save({ embed_base_url: 'https://embed.fixture/v1', embed_api_key: 'embed-key', visible_models: ['chat-old'] });
+  assert.equal(switched.ok, true, switched.error);
+  assert.equal(switched.memory_reinitialized, true,
+    'pointing memory at an endpoint leaves the built-in model');
 });

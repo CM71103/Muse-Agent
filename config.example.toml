@@ -106,10 +106,11 @@ score_cutoff = 0.20
 # manual = requires project_id passed by the host; detection failure surfaces
 # a prompt, never a silent fallback.
 project_id_strategy = "auto"
-# Embeddings default to text-embedding-3-small on the chat endpoint.
-# Point at a dedicated endpoint if yours lacks /embeddings:
+# Embeddings use the model built into the app (BGE-small, runs on this
+# computer): free, no API key, works offline. To use a provider instead, set
+# its endpoint; embed_provider = "remote" with no URL reuses the chat endpoint.
 # embed_base_url = "https://api.openai.com/v1"
-embed_model = "text-embedding-3-small"
+# embed_model = "text-embedding-3-small"
 # embed_dims: 0 = auto-detect from the first successful embeddings call
 embed_dims = 0
 # Layer-own provider spend per UTC day (embeddings + extraction LLM), persisted

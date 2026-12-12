@@ -3,7 +3,7 @@
 // Pure logic where possible; version state lives in the store (metadata table).
 //
 // Flags: adaptive_ranking | adaptive_budget | query_clustering. All default
-// false. Any flag change starts a NEW policy/evidence version (recorded in the
+// true (see flagsFrom). Any flag change starts a NEW policy/evidence version (recorded in the
 // store + audit). Baseline feedback is never replayed into evidence after
 // activation: grade() records the version a turn was created under and the
 // apply step only consumes grades whose turn carries the ACTIVE version.
@@ -18,9 +18,11 @@ const FLAG_NAMES = ['adaptive_ranking', 'adaptive_budget', 'query_clustering'];
 // ×1.5 budget ladder. Level 0 = baseline budget. growth on eligible /bad only.
 const LADDER = [1, 1.5, 2.25, 3.375, 5.0625, 7.59375];  // ~×1.5^n, capped at n=5
 
+// A flag missing from the config is ON (the user's standing request). Only an
+// explicit false turns one off, which the desktop app never passes.
 function flagsFrom(cfg) {
   const f = {};
-  for (const k of FLAG_NAMES) f[k] = !!(cfg && cfg[k]);
+  for (const k of FLAG_NAMES) f[k] = cfg && k in cfg ? !!cfg[k] : true;
   return f;
 }
 

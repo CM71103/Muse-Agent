@@ -49,6 +49,7 @@ const runLog = require('../harness/run-log');   // run ledger rows (runs:* IPC)
 let mainWindow = null;
 let agent = null;
 let memoryError = null;
+const ALWAYS_ON_MEMORY_FLAGS = Object.freeze({ adaptive_ranking: true, adaptive_budget: true, query_clustering: true });
 let agentBusy = false;
 // Turn queue (queue_after_active semantics): messages sent while a run is
 // active wait here and drain in order after it settles. 'steer' promotes an
@@ -549,12 +550,25 @@ async function mkAgent(opts = {}) {
   if (cfg.memory && cfg.memory.enabled && !opts.skipMemory) {
     try {
       const { MemoryLayer } = require('../memory/layer');
-      const mem = new MemoryLayer(cfg, {
+      // Adaptive ranking, adaptive budget and query clustering are always on
+      // in the app, whatever an older config.toml says.
+      const memCfg = { ...cfg, memory: { ...cfg.memory, ...ALWAYS_ON_MEMORY_FLAGS } };
+      const mem = new MemoryLayer(memCfg, {
         dataDir: path.join(configDir(), 'memory'),
         cwd: opts.projectDir || null,
         allowFolderScope: true,
       });
       a.attachMemory(mem);
+      // Memories embedded by another model cannot be recalled with this one.
+      // The built-in model is free, so re-embed them now instead of leaving
+      // memory looking empty until someone finds "Re-index memory".
+      if (mem.emb.local) {
+        setTimeout(() => {
+          mem.reindexPins().then(r => {
+            if (r && r.reindexed) send('agent-event', { type: 'info', text: `memory: re-indexed ${r.reindexed} memories for the built-in embedding model` });
+          }).catch(err => console.error('memory re-index failed:', err.message));
+        }, 5000).unref?.();
+      }
     } catch (e) {
       memoryError = e.message;
       console.error('memory layer disabled:', e.message);
@@ -2061,6 +2075,7 @@ ipcMain.handle('memory:scope', async (e, {strategy,project_id} = {}) => {
 ipcMain.handle('memory:flags', async (e, patch) => {
   requireTrusted(e);
   if (!agent || !agent.memory) return { ok: false, error: 'memory disabled' };
+  if (Object.values(patch || {}).some(v => v === false)) return { ok: false, error: 'adaptive memory features are always on' };
   try { return agent.memory.setFlags(patch || {}); }
   catch (e) { return { ok: false, error: String(e && e.message || e) }; }
 });
