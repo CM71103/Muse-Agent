@@ -274,22 +274,40 @@ function calibrate(opts = {}) {
 //   2. the gap between the answers the user ACCEPTED and their average
 //   3. the adaptive rules derived from the answers the user GRADED here
 // All three are metrics and rules only — never conversation content.
-function composeGuide() {
+function removedJson() { return path.join(configDir(), 'voice-removed.json'); }
+// Counts in a rule change on every relearn ("2980 messages"), so a removed
+// rule is matched with its numbers ignored.
+const ruleKey = (rule) => String(rule).replace(/\d[\d,.]*/g, '#').replace(/\s+/g, ' ').trim().toLowerCase();
+function readRemoved() {
+  try { const list = JSON.parse(fs.readFileSync(removedJson(), 'utf8')); return Array.isArray(list) ? list.filter(x => typeof x === 'string') : []; }
+  catch { return []; }
+}
+function writeRemoved(list) {
+  fs.mkdirSync(configDir(), { recursive: true });
+  fs.writeFileSync(removedJson(), JSON.stringify([...new Set(list.map(ruleKey))], null, 2));
+}
+// Drops the rules the user removed; a section left with no rules is dropped whole.
+function withoutRemoved(section, removed) {
+  if (!removed.size) return section;
+  const lines = section.split('\n').filter(l => !(l.startsWith('- ') && removed.has(ruleKey(l.slice(2)))));
+  return lines.some(l => l.startsWith('- ')) ? lines.join('\n') : '';
+}
+
+// The three sources as separate sections, each tagged, with removed rules gone.
+function guideSections() {
   let report = null;
   try { report = JSON.parse(fs.readFileSync(voiceJson(), 'utf8')); } catch { report = null; }
-  if (report && report.disabled) { try { fs.unlinkSync(voiceMd()); } catch { /* gone */ } return ''; }
-
+  if (report && report.disabled) return null;
   let adaptive = { rules: [], applied: false, reason: 'not enough graded answers yet' };
   try { adaptive = require('./feedback').adaptiveRules(require('./feedback').readMarkers()); } catch { adaptive = { rules: [], applied: false }; }
   const settled = new Set(adaptive.applied ? Object.keys(adaptive.evidence || {}) : []);
-  const base = report && report.features ? renderGuide(report.features, report, report.liked, settled) : '';
-  const liked = report && report.liked ? renderLikedSection(report.liked, settled) : '';
-
-  const sections = [];
-  if (base) sections.push(base);
-  if (liked) sections.push(liked);
+  const removed = new Set(readRemoved());
+  const out = [];
+  const add = (source, text) => { const kept = text ? withoutRemoved(text, removed) : ''; if (kept) out.push({ source, text: kept }); };
+  add('chats', report && report.features ? renderGuide(report.features, report, report.liked, settled) : '');
+  add('accepted', report && report.liked ? renderLikedSection(report.liked, settled) : '');
   if (adaptive.applied && adaptive.rules.length) {
-    sections.push([
+    add('graded', [
       '# Answer style (adjusted by your own feedback in this app)',
       '# Derived from the answers you graded: liked answers shaped these rules,',
       '# disliked answers ruled the opposite out.',
@@ -297,6 +315,36 @@ function composeGuide() {
       adaptive.reason ? `\n<!-- ${adaptive.reason} -->` : '',
     ].filter(Boolean).join('\n'));
   }
+  return out;
+}
+
+// Every rule currently in the guide, with where it came from, for the panel.
+function rules() {
+  const sections = guideSections() || [];
+  const list = [];
+  for (const { source, text } of sections) {
+    for (const line of text.split('\n')) if (line.startsWith('- ')) list.push({ source, text: line.slice(2) });
+  }
+  return { rules: list, removed: readRemoved().length };
+}
+
+function removeRule(text) {
+  if (typeof text !== 'string' || !text.trim() || text.length > 2000) throw new Error('rule text required');
+  writeRemoved([...readRemoved(), text]);
+  composeGuide();
+  return rules();
+}
+
+function restoreRules() {
+  try { fs.unlinkSync(removedJson()); } catch { /* none removed */ }
+  composeGuide();
+  return rules();
+}
+
+function composeGuide() {
+  const parts = guideSections();
+  if (parts === null) { try { fs.unlinkSync(voiceMd()); } catch { /* gone */ } return ''; }
+  const sections = parts.map(p => p.text);
   const guide = sections.join('\n\n');
   try {
     fs.mkdirSync(configDir(), { recursive: true });
@@ -343,4 +391,4 @@ function voiceGuide() {
   try { return fs.readFileSync(voiceMd(), 'utf8'); } catch { return ''; }
 }
 
-module.exports = { analyze, renderGuide, calibrate, composeGuide, reset, status, voiceGuide, isDisabled, likedAnswers, likedProfile, renderLikedSection, isPositiveReply };
+module.exports = { analyze, renderGuide, calibrate, composeGuide, rules, removeRule, restoreRules, reset, status, voiceGuide, isDisabled, likedAnswers, likedProfile, renderLikedSection, isPositiveReply };

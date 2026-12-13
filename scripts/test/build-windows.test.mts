@@ -21,3 +21,17 @@ test('installer helper inherits temp/system variables and retains explicit overr
   assert.equal(result.env.__COMPAT_LAYER,'RunAsInvoker');assert.equal(result.timeout,120000);
   assert.deepEqual(options.env,{__COMPAT_LAYER:'RunAsInvoker',TEMP:'override-temp'});
 });
+
+test('code signing turns on only with every value, and a partial set stops the build', async () => {
+  const { signingArgs } = await import('../build-windows.mts');
+  assert.deepEqual(signingArgs({}), []);
+  const full = {
+    MUSE_SIGN_ENDPOINT: 'https://eus.codesigning.azure.net', MUSE_SIGN_ACCOUNT: 'acct', MUSE_SIGN_PROFILE: 'profile',
+    MUSE_SIGN_PUBLISHER: 'Example Publisher', AZURE_TENANT_ID: 't', AZURE_CLIENT_ID: 'c', AZURE_CLIENT_SECRET: 'secret-value-xyz',
+  };
+  const args = signingArgs(full);
+  assert.ok(args.includes('--config.win.azureSignOptions.publisherName=Example Publisher'));
+  assert.ok(args.every(a => !a.includes(full.AZURE_CLIENT_SECRET)), 'the secret is never passed on the command line');
+  const { AZURE_CLIENT_SECRET, ...partial } = full;
+  assert.throws(() => signingArgs(partial), /half configured.*AZURE_CLIENT_SECRET/);
+});

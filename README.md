@@ -2,7 +2,7 @@
 
 **A Windows AI agent that learns how you like answers from the chats already on your computer.**
 
-On first run, Muse reads your Claude Code, Codex, Cline and ChatGPT history on this machine, measures the answers you accepted, and turns the difference into style rules. If the answers you kept were short, direct and free of polite openers, your first conversation already gets answers like that. The analysis runs locally and the guide stores metrics and rules, never your messages.
+On first run, Muse reads your Claude Code, Codex, Cline, Cursor, Gemini CLI, Copilot Chat and ChatGPT history on this machine, measures the answers you accepted, and turns the difference into style rules. If the answers you kept were short, direct and free of polite openers, your first conversation already gets answers like that. The analysis runs locally and the guide stores metrics and rules, never your messages.
 
 It also works on your folders, runs commands behind an approval gate, builds live dashboards, writes cited research, and remembers what it learns between sessions. Memory comes with a built-in embedding model, so it costs nothing and needs no key. For chat you bring your own model: any OpenAI-compatible endpoint, including one running on your own machine.
 
@@ -50,13 +50,15 @@ bun run start
 
 Muse has no account of its own and ships no key. You bring a provider key: OpenAI, OpenRouter, Together, Groq, a local server, anything that speaks the OpenAI chat API. The app stores the key in the OS vault.
 
+**No key at all?** If Ollama, LM Studio or a llama.cpp server is running on your computer, the **Get set up** card on the start screen finds it and lists its chat models. Pick one and press **Use this model**: nothing leaves your computer and nothing costs money. The same card walks you through **Learn my style** and choosing a folder, then disappears.
+
 **Settings → Connection**: base URL, API key, model. Press **Fetch models**, pick the ones you want in the chat picker, tick **In chat**, then **Save connection**.
 
 ![Searchable model library, with a separate checkbox for each model's chat visibility](docs/images/model-library.png)
 
 A model id can also be typed by hand. Fetching the list only proves the endpoint lists it; it does not promise the model can call tools.
 
-**One key is enough.** Memory needs no key at all: Muse ships a small embedding model (BGE-small, about 34 MB) that runs on your computer. Fill in the memory embedding fields only when you want a hosted embedding model instead.
+**One key is enough.** Memory needs no key at all: Muse ships a small embedding model (BGE-small, about 34 MB) that runs on your computer. For notes and questions in other languages, **Settings → Connection → Memory embeddings → Memory language** offers a multilingual model (about 118 MB, downloaded once and checked against a fixed checksum) that also matches a question in one language to a note in another. Fill in the memory embedding fields only when you want a hosted embedding model instead.
 
 | Key | When you need it | Where it is kept |
 | --- | --- | --- |
@@ -180,19 +182,21 @@ Subagents share the parent's live permission policy while keeping their own mode
 
 Memory lives in SQLite next to the app, scoped per project. It stores scoped records with their metadata, retrieves them by embedding within a per-turn budget, captures durable preferences as they come up, and extracts useful facts at the end of a session. Records carry evidence versions, ranking controls, and quarantine for content a provider rejects.
 
+The **Memory** panel shows what Muse used for your last answer and why: a preference you stated, or how closely a note matched your question and how helpful it has been in graded answers. Search, edit or delete any memory there. An edit replaces the old record and keeps it in the audit trail.
+
 Use `/good` or `/bad` to grade a memory-backed answer. Retrieved memories arrive as labelled context data, never as higher-priority instructions.
 
 Embeddings come from the built-in BGE-small model, which runs on your computer, costs nothing and needs no key. Ranking, budget and topic clustering adapt to your grading and are always on. Set an endpoint, model and key in **Settings → Connection → Memory embeddings** to use a hosted model instead, and clear those fields to go back to the built-in one. Muse re-indexes existing memories when the model changes. A saved key shows as **Key saved** behind a masked placeholder, never handed back to the renderer.
 
 ### Your answer style
 
-On first run Muse looks for AI conversations that already exist on your machine: a ChatGPT data export (`conversations.json`), ChatGPT caches, Claude Code transcripts (`~/.claude/projects`), Codex rollouts (`~/.codex/sessions`), Cline transcripts (`~/.cline/data/sessions`) and Muse's own sessions. It measures the answers you **accepted** against your average answer, and writes the difference into `~/.muse-agent/voice.md` as explicit rules.
+On first run Muse looks for AI conversations that already exist on your machine: a ChatGPT data export (`conversations.json`), ChatGPT caches, Claude Code transcripts (`~/.claude/projects`), Codex rollouts (`~/.codex/sessions`), Cline transcripts (`~/.cline/data/sessions`), Gemini CLI chats (`~/.gemini/tmp`), Copilot Chat sessions in VS Code, Cursor's chat history (read-only) and Muse's own sessions. It measures the answers you **accepted** against your average answer, and writes the difference into `~/.muse-agent/voice.md` as explicit rules.
 
 You can also hand it a ChatGPT export directly: drop the original `ChatGPT.zip`, an extracted export folder, or a single exported chat anywhere into Downloads, Documents or Desktop (two levels deep is fine), then press **Learn my style**. A source counts once it holds at least five messages.
 
 The scan runs in a worker thread, so the window never freezes, and the rail shows what is known (for example `5,767 messages · 21 liked`). Where the liked answers disagree with your average, the liked answers win.
 
-**Learn my style** in the sidebar (also in the command palette) re-reads every local chat, finds the accepted answers and rewrites the guide. The analysis is local and the guide stores style metrics and rules only: never quotes, topics or conversation content.
+**Learn my style** in the sidebar (also in the command palette) re-reads every local chat, finds the accepted answers and rewrites the guide. **Your rules**, under the button, lists every rule and where it came from. Remove one you disagree with and it stays removed the next time Muse learns your style; **Bring back** restores them. The analysis is local and the guide stores style metrics and rules only: never quotes, topics or conversation content.
 
 ### Answer feedback
 

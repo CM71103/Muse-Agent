@@ -999,6 +999,7 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
   <div class="rail-learn">
     <button id="btn-learn-style" class="rail-item" title="Read every AI chat on this machine and learn the answers you like best"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 13.7 8l4.8.4-3.6 3.1 1.1 4.7L12 13.8 8 16.2l1.1-4.7L5.5 8.4 10.3 8z"/></svg><span id="learn-style-label">Learn my style</span></button>
     <span id="learn-style-status" class="rail-status" role="status">Learns from your chats</span>
+    <button type="button" id="btn-style-rules" class="rail-link">Your rules</button>
   </div>
   <section class="rail-section">
     <div class="rail-section-head"><span class="rail-label">Recents</span>
@@ -1245,6 +1246,11 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
           <div class="settings-advanced-body">
           <p class="sub" style="margin-top:0" data-i18n="settings.embedSub">Muse recalls old context with a model built into the app. It runs on this computer, costs nothing and needs no key. Fill these in only to use a provider's embedding model instead.</p>
           <div class="field">
+            <span class="field-label" id="memory-models-label">Memory language</span>
+            <div id="memory-models" class="memory-models" aria-labelledby="memory-models-label"></div>
+            <p id="memory-models-status" class="hint" role="status"></p>
+          </div>
+          <div class="field">
             <label for="f-embed-base" data-i18n="settings.embedUrl">Embeddings URL</label>
             <input id="f-embed-base" data-i18n-placeholder="settings.embedUrlPlaceholder" placeholder="Built-in model" spellcheck="false">
             <div class="hint" data-i18n="settings.embedUrlHint">For example https://api.openai.com/v1. Leave empty to keep the built-in model.</div>
@@ -1415,6 +1421,14 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
     <p id="project-editor-error" role="status"></p>
     <div class="project-dialog-actions"><button type="button" id="project-editor-archive">Archive project</button><button type="submit" class="btn-primary">Save changes</button></div>
   </form>
+</dialog>
+
+<dialog id="style-rules" aria-labelledby="style-rules-title">
+  <div class="project-dialog-heading"><h2 id="style-rules-title">Your answer style</h2><button type="button" id="style-rules-close" aria-label="Close answer style">×</button></div>
+  <p class="hint">Muse follows these rules in every answer. Remove one you disagree with: it stays removed when Muse learns your style again.</p>
+  <div id="style-rules-list"></div>
+  <p id="style-rules-error" role="status"></p>
+  <div class="project-dialog-actions"><button type="button" id="style-rules-restore" hidden>Bring back removed rules</button><button type="button" id="style-rules-relearn" class="btn-primary">Learn again</button></div>
 </dialog>
 
 <div id="palette" class="overlay">

@@ -26,6 +26,11 @@ function validateSettingsPatch(patch: unknown): Record<string, any> {
     if (value[key] !== undefined && typeof value[key] !== 'string') throw new Error(`${key} must be a string`);
   }
   if (value.model?.trim()) modelId(value.model);
+  if (value.embed_local_model !== undefined) {
+    const localEmbed = require('../memory/adapters/local-embed');
+    if (typeof value.embed_local_model !== 'string' || !localEmbed.modelInfo(value.embed_local_model)) throw new Error('Unknown memory model');
+    if (!localEmbed.available(value.embed_local_model)) throw new Error('Download the memory model before switching to it');
+  }
   for (const key of ['base_url', 'embed_base_url']) {
     if (!value[key]?.trim()) continue;
     let url: URL;
@@ -79,7 +84,7 @@ function embeddingSettingsChanged(memory: any, cfg: Config) {
   // with the built-in model the endpoint fields below do not apply.
   const local = require('../memory/adapters/local-embed').usesLocal(cfg.memory);
   if (!!memory.emb.local !== local) return true;
-  if (local) return false;
+  if (local) return memory.emb.model !== require('../memory/adapters/local-embed').selectedModel(cfg.memory);
   const expected = {
     baseUrl: cfg.memory.embed_base_url || cfg.llm.base_url || '',
     apiKey: cfg.memory.embed_api_key || cfg.llm.api_key || process.env[cfg.llm.api_key_env || 'MUSE_LLM_API_KEY'] || '',

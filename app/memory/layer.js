@@ -91,9 +91,11 @@ class MemoryLayer {
     // embed_dims=0/absent = auto-detect from the first successful call; the
     // adopted value persists in store meta and is restored here on restart.
     const storedDims = (() => { try { return Number(this.store.getMeta('embed:dims')) || 0; } catch { return 0; } })();
+    const localId = local ? localEmbed.selectedModel(m) : null;
+    const localSpec = localId ? localEmbed.modelInfo(localId) : null;
     this.emb = local ? {
       local: true, baseUrl: '', apiKey: '',
-      model: localEmbed.LOCAL_MODEL, dims: localEmbed.LOCAL_DIMS, generation: 'local-v1',
+      model: localId, dims: localSpec.dims, generation: 'local-v1',
     } : {
       baseUrl: opts.embedBaseUrl || m.embed_base_url || llm.base_url,
       apiKey: opts.embedApiKey || m.embed_api_key || llm.api_key ||
@@ -102,10 +104,11 @@ class MemoryLayer {
       dims: Number(m.embed_dims) || storedDims || 0,
       generation: m.embed_generation || 'v1',
     };
-    // BGE puts unrelated text near cosine 0.45, where hosted models put it
-    // near 0. Similarities are rescaled from that floor so score_cutoff and
+    // Local models put unrelated text well above cosine 0 (BGE near 0.45,
+    // multilingual E5 near 0.71), where hosted models put it near 0.
+    // Similarities are rescaled from that floor so score_cutoff and
     // cluster_floor mean the same thing for every provider.
-    this.simFloor = local ? LOCAL_SIM_FLOOR : 0;
+    this.simFloor = local ? (localSpec.simFloor ?? LOCAL_SIM_FLOOR) : 0;
     if (wantsLocal && !local) {
       this.lastError = 'built-in embedding model missing: memory uses the remote endpoint settings';
     }
@@ -290,7 +293,7 @@ class MemoryLayer {
     return Math.max(0, (sim - this.simFloor) / (1 - this.simFloor));
   }
 
-  async _embedCapped(texts) {
+  async _embedCapped(texts, kind = 'passage') {
     // The daily cap limits provider spend; the built-in model costs nothing.
     if (!this.emb.local && this._capRemaining() <= 0) {
       const e = new Error('daily_token_cap_exceeded'); e.code = 'TOKEN_CAP'; throw e;
@@ -301,7 +304,7 @@ class MemoryLayer {
     }
     let r;
     try {
-      r = await this.embed(this.emb, texts);
+      r = await this.embed(this.emb, texts, { kind });
       // Auto-detect dims (embed_dims = 0 / absent): adopt the provider's real
       // dimensionality from the first successful call and pin it in store meta
       // so restarts keep the same pin. Ends the dim_mismatch config-error class:
@@ -365,7 +368,7 @@ class MemoryLayer {
     // embed the query (pin check per row happens on stored rows below)
     let qv;
     try {
-      const r = await this._embedCapped([String(query)]);
+      const r = await this._embedCapped([String(query)], 'query');
       const qvec = r.vectors[0];
       const pin = checkRowPin({ embedding: qvec.vector, model_pin: r.model, generation: this.emb.generation }, this.emb.model, this.emb.dims, this.emb.generation);
       if (!pin.ok) throw new Error(`query embedding failed pin check: ${pin.reason}`);
@@ -465,6 +468,9 @@ class MemoryLayer {
       tokens_used: packedTokens,
       tokens_budget: clamp,
       predicted_scores: Object.fromEntries(pk.packed.map(r => [r.id, r.score])),
+      // why each record was picked, for the memory viewer
+      similarities: Object.fromEntries(pk.packed.map(r => [r.id, r.sim])),
+      always_included: pk.packed.filter(r => r.alwaysInclude).map(r => r.id),
       query_cluster: cluster,
       assignment_similarity: assignmentSimilarity,
     };
@@ -742,6 +748,68 @@ class MemoryLayer {
     return { ok: true, oldId, newId: newRecord.id };
   }
 
+  // A user correction: the edited text becomes a new user-owned record that
+  // supersedes the old one, so the change is recorded rather than overwritten.
+  async editMemory(id, text) {
+    const old = this.store.getMemory(id);
+    if (!old || old.project_id !== this.projectId || !['active', 'pending_embed', 'quarantined'].includes(old.status)) {
+      return { ok: false, reason: 'not_found' };
+    }
+    const clean = String(text || '').trim();
+    if (!clean || clean.length > 4000) return { ok: false, reason: 'text must be 1 to 4000 characters' };
+    if (clean === old.text) return { ok: true, id, unchanged: true };
+    const [res] = await this.ingest([{ source_event_id: `edit:${id}:${Date.now()}`, text: clean, provenance: 'user', trust_tier: 'user', type: old.type || 'fact' }]);
+    if (!res || !res.ok) return { ok: false, reason: (res && res.reason) || 'could not save' };
+    this.store.supersede(id, res.id, new Date().toISOString());
+    this.store.audit('user_edit', { old_id: id, new_id: res.id });
+    let embedded = null;
+    try { embedded = await this.embedPending(); } catch (e) { this.lastError = `embedding the edit failed: ${e.message}`; }
+    const row = this.store.getMemory(res.id);
+    return { ok: true, id: res.id, replaced: id, status: row ? row.status : 'pending_embed', embedded: embedded ? embedded.embedded || 0 : 0 };
+  }
+
+  // Which memories went into a turn and why: the question, how much of the
+  // budget they used, and per record its match to the question and the
+  // usefulness learned from earlier grades.
+  // The most recent turn in this project that recalled anything.
+  latestRecallTurnId() {
+    const turns = this.store.listTurns().filter(t => t.project_id === this.projectId && (t.prepared_ids || []).length);
+    turns.sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)));
+    return turns.length ? turns[0].id : null;
+  }
+
+  explainTurn(turnId) {
+    const t = turnId ? this.store.getTurn(turnId) : null;
+    if (!t || t.project_id !== this.projectId) return { ok: false, reason: 'no_turn' };
+    const ids = Array.isArray(t.sent_ids) && t.sent_ids.length ? t.sent_ids : (t.prepared_ids || []);
+    const always = new Set(t.always_included || []);
+    const records = ids.map(id => {
+      const m = this.store.getMemory(id);
+      const sim = t.similarities ? t.similarities[id] : undefined;
+      const score = t.predicted_scores ? t.predicted_scores[id] : undefined;
+      const usefulness = Number.isFinite(sim) && sim > 0 && Number.isFinite(score) ? Math.min(1, score / sim) : null;
+      return {
+        id,
+        text: m && m.status !== 'deleted' ? m.text : null,
+        type: m ? m.type : null,
+        status: m ? m.status : 'missing',
+        match: Number.isFinite(sim) ? sim : null,
+        usefulness: always.has(id) ? null : usefulness,
+        reason: always.has(id) ? (m && m.type === 'preference' ? 'preference' : 'asked') : 'match',
+      };
+    });
+    return {
+      ok: true,
+      turn_id: t.id,
+      question: t.query_text || '',
+      created_at: t.created_at,
+      tokens_used: t.tokens_used || 0,
+      tokens_budget: t.tokens_budget || 0,
+      topic: t.query_cluster == null ? null : t.query_cluster,
+      records,
+    };
+  }
+
   // ---------- ingestion (obligation 1): source events, idempotent ----------
 
   // events: [{source_event_id, text, provenance, type?, channel?, trust_tier?}]
@@ -959,7 +1027,12 @@ class MemoryLayer {
       const pin = checkRowPin(row, this.emb.model, this.emb.dims, this.emb.generation);
       return !pin.ok && (pin.reason === 'dim_mismatch' || pin.reason === 'model_mismatch' || pin.reason === 'generation_mismatch');
     });
-    if (!stale.length) return { reindexed: 0, candidates: rows.length, embedded: 0 };
+    if (!stale.length) {
+      // Nothing to re-pin, but rows captured since the last turn may still be
+      // waiting for a vector; embed them now rather than on the next turn.
+      const waiting = await this.embedPending(projectId);
+      return { reindexed: 0, candidates: rows.length, embedded: waiting.embedded || 0, pending: waiting.pending || 0, quarantined: waiting.quarantined || 0 };
+    }
     this.store.transaction(() => {
       for (const row of stale) {
         this.store.patch(row.id, { status: 'pending_embed', embedding: null, model_pin: null, dims: null });
@@ -977,6 +1050,18 @@ class MemoryLayer {
         ? `${result.quarantined} record(s) were rejected by the provider's content screening and are quarantined - they are excluded from recall until you delete or review them in the memory panel`
         : '',
     };
+  }
+
+  // reindexPins for every project in the store, not only the open one, so a
+  // model change reaches memories of projects that are not open right now.
+  async reindexAllProjects() {
+    const totals = { projects: 0, reindexed: 0, embedded: 0, pending: 0, quarantined: 0 };
+    for (const pid of this.store.listProjectIds()) {
+      const r = await this.reindexPins(pid);
+      totals.projects++;
+      for (const k of ['reindexed', 'embedded', 'pending', 'quarantined']) totals[k] += r[k] || 0;
+    }
+    return totals;
   }
 
   // ---------- extraction: session-end distillation (spec §2 extract) ----------

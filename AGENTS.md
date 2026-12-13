@@ -36,6 +36,8 @@ say which mode is active and where it came from.
 - `npm run release` - build, then publish `v<version>` to GitHub with `latest.yml`;
   installed copies show an Update button and install it in place. Raise
   `version` in `package.json` first. Needs `gh auth login`.
+  Signs with Azure Trusted Signing when the seven variables in
+  `docs/code-signing.md` are set; builds unsigned when none are.
 - `node scripts/verify-chat.mts` / `verify-design.mts` / `verify-settings.mts` -
   offscreen Electron visual checks; they write PNGs to `dist/*-preview/`.
 

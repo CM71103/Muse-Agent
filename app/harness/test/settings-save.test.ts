@@ -8,7 +8,7 @@ const { DEFAULTS, deepMerge, apiKey } = require('../config.js');
 const { LlmClient } = require('../llm.js');
 const { originOf } = require('../models.js');
 const helpers = require('../../main/connection-settings.ts');
-const { usesLocal } = require('../../memory/adapters/local-embed');
+const { usesLocal, selectedModel } = require('../../memory/adapters/local-embed');
 const source = fs.readFileSync(path.join(__dirname, '../../main/index.js'), 'utf8');
 
 function fixture(options: any = {}) {
@@ -31,7 +31,7 @@ function fixture(options: any = {}) {
   const memoryFor = (value: any) => ({
     cfg: value, memCfg: value.memory, xllm: helpers.extractionConfig(value),
     emb: { local: usesLocal(value.memory), baseUrl: value.memory.embed_base_url || value.llm.base_url, apiKey: value.memory.embed_api_key || value.llm.api_key,
-      model: value.memory.embed_model, dims: 1024, generation: value.memory.embed_generation || 'v1' },
+      model: usesLocal(value.memory) ? selectedModel(value.memory) : value.memory.embed_model, dims: 1024, generation: value.memory.embed_generation || 'v1' },
     close: () => {
       trace.push('close');
       return options.pendingDrain ? new Promise<void>(resolve => { finishDrain = () => { trace.push('closed'); resolve(); }; }) : undefined;
@@ -236,4 +236,17 @@ test('the built-in embedding model ignores chat endpoint changes', { skip: !requ
   assert.equal(switched.ok, true, switched.error);
   assert.equal(switched.memory_reinitialized, true,
     'pointing memory at an endpoint leaves the built-in model');
+});
+
+test('choosing a different built-in memory model rebuilds memory; an uninstalled one is refused', { skip: !require('../../memory/adapters/local-embed').available() }, async () => {
+  const f = fixture({ memory: { embed_base_url: '' }, keys: {} });
+  const refused = await f.save({ embed_local_model: 'multilingual-e5-small' });
+  if (require('../../memory/adapters/local-embed').available('multilingual-e5-small')) {
+    assert.equal(refused.ok, true, refused.error);
+    assert.equal(refused.memory_reinitialized, true);
+  } else {
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /Download the memory model/);
+  }
+  assert.equal((await f.save({ embed_local_model: 'no-such-model' })).ok, false);
 });

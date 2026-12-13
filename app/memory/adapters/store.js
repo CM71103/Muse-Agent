@@ -95,6 +95,7 @@ class Store {
   insertMemory(m) { this.sql.prepare('INSERT INTO memories VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET project_id=excluded.project_id,source_event_id=excluded.source_event_id,data=excluded.data').run(m.id,m.project_id,m.source_event_id || null,JSON.stringify(m)); }
   getMemory(id) { const r=this.sql.prepare('SELECT data FROM memories WHERE id=?').get(id); return r ? JSON.parse(r.data) : null; }
   listAllMemories() { return this.sql.prepare('SELECT data FROM memories').all().map(r=>JSON.parse(r.data)); }
+  listProjectIds() { return this.sql.prepare('SELECT DISTINCT project_id FROM memories WHERE project_id IS NOT NULL').all().map(r=>r.project_id); }
   listMemories(pid) { return this.sql.prepare('SELECT data FROM memories WHERE project_id=?').all(pid).map(r=>JSON.parse(r.data)).sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at))); }
   findSource(pid,id) { const r=this.sql.prepare('SELECT data FROM memories WHERE project_id=? AND source_event_id=?').get(pid,id); return r ? JSON.parse(r.data) : null; }
   patch(id, values) { const m=this.getMemory(id); if(m) this.insertMemory({...m,...values}); }

@@ -323,6 +323,173 @@ function parseWebCache(dir) {
 
 // --- discovery ---
 
+// --- Gemini CLI: ~/.gemini/tmp/<project>/chats/session-*.jsonl (a header
+// line, then "$set" updates carrying the message list) or older .json files.
+function geminiText(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.map(p => (p && typeof p.text === 'string' ? p.text : '')).join('\n');
+  return '';
+}
+function parseGeminiChats(dir) {
+  const out = [];
+  let projects = [];
+  try { projects = fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory()); } catch { return out; }
+  for (const project of projects.slice(0, 200)) {
+    const chats = path.join(dir, project.name, 'chats');
+    let files = [];
+    try { files = fs.readdirSync(chats).filter(f => /\.jsonl?$/.test(f)).slice(0, 300); } catch { continue; }
+    for (const file of files) {
+      if (out.length >= MAX_MESSAGES) return out;
+      let raw;
+      try { raw = fs.readFileSync(path.join(chats, file), 'utf8'); } catch { continue; }
+      let messages = [];
+      if (file.endsWith('.json')) {
+        try { const j = JSON.parse(raw); messages = Array.isArray(j.messages) ? j.messages : []; } catch { continue; }
+      } else {
+        for (const line of raw.split('\n')) {
+          if (!line.trim()) continue;
+          let j; try { j = JSON.parse(line); } catch { continue; }
+          if (j && j.$set && Array.isArray(j.$set.messages)) messages = j.$set.messages;
+          else if (j && Array.isArray(j.messages)) messages = j.messages;
+          else if (j && j.type && j.content !== undefined) messages.push(j);
+        }
+      }
+      for (const m of messages) {
+        if (!m) continue;
+        if (m.type === 'user') pushPair(out, 'user', geminiText(m.content));
+        else if (m.type === 'gemini' || m.type === 'model') pushPair(out, 'assistant', geminiText(m.content));
+      }
+    }
+  }
+  return out;
+}
+
+// --- GitHub Copilot Chat in VS Code: <User>/workspaceStorage/*/chatSessions
+// and <User>/globalStorage/emptyWindowChatSessions. Newer files are .jsonl: a
+// full session (kind 0), then set (kind 1) and append (kind 2) updates at a
+// key path. Older files are one JSON session.
+function copilotReplay(raw) {
+  let state = null;
+  for (const line of raw.split('\n')) {
+    if (!line.trim()) continue;
+    let op; try { op = JSON.parse(line); } catch { continue; }
+    if (!op || typeof op !== 'object') continue;
+    if (op.kind === 0) { state = op.v; continue; }
+    if (!state || !Array.isArray(op.k) || !op.k.length) continue;
+    let target = state;
+    for (const key of op.k.slice(0, -1)) { if (target == null) break; target = target[key]; }
+    if (target == null || typeof target !== 'object') continue;
+    const last = op.k[op.k.length - 1];
+    if (op.kind === 1) target[last] = op.v;
+    else if (op.kind === 2) {
+      if (!Array.isArray(target[last])) target[last] = [];
+      if (Array.isArray(op.v)) target[last].push(...op.v); else target[last].push(op.v);
+    }
+  }
+  return state;
+}
+function copilotAnswer(response) {
+  if (!Array.isArray(response)) return '';
+  // Plain markdown parts are the answer; thinking, tool calls and progress are not.
+  return response.filter(p => p && !p.kind && typeof p.value === 'string').map(p => p.value).join('');
+}
+function parseCopilotChats(userDir) {
+  const out = [];
+  const files = [];
+  const ws = path.join(userDir, 'workspaceStorage');
+  let spaces = [];
+  try { spaces = fs.readdirSync(ws); } catch { /* no workspaces */ }
+  for (const s of spaces.slice(0, 400)) {
+    const dir = path.join(ws, s, 'chatSessions');
+    try { for (const f of fs.readdirSync(dir)) if (/\.jsonl?$/.test(f)) files.push(path.join(dir, f)); } catch { /* none here */ }
+  }
+  const empty = path.join(userDir, 'globalStorage', 'emptyWindowChatSessions');
+  try { for (const f of fs.readdirSync(empty)) if (/\.jsonl?$/.test(f)) files.push(path.join(empty, f)); } catch { /* none */ }
+  for (const file of files.slice(0, 400)) {
+    if (out.length >= MAX_MESSAGES) return out;
+    let raw;
+    try { raw = fs.readFileSync(file, 'utf8'); } catch { continue; }
+    let session = null;
+    if (file.endsWith('.jsonl')) session = copilotReplay(raw);
+    else { try { session = JSON.parse(raw); } catch { session = null; } }
+    const requests = session && Array.isArray(session.requests) ? session.requests : [];
+    for (const r of requests) {
+      if (!r) continue;
+      pushPair(out, 'user', r.message && r.message.text);
+      pushPair(out, 'assistant', copilotAnswer(r.response));
+    }
+  }
+  return out;
+}
+
+// --- Cursor: SQLite state.vscdb files under <User>/globalStorage and
+// <User>/workspaceStorage/*. Composer chats store one "bubble" per message
+// (type 1 user, 2 assistant) ordered by the composer's header list; the older
+// chat panel kept tabs of bubbles in ItemTable. Opened read-only.
+function parseCursorDb(file, out) {
+  let Database;
+  try { Database = require('better-sqlite3'); } catch { return; }
+  let db;
+  try { db = new Database(file, { readonly: true, fileMustExist: true }); } catch { return; }
+  try {
+    const hasKv = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cursorDiskKV'").get();
+    if (hasKv) {
+      const bubbles = new Map();
+      for (const row of db.prepare("SELECT key, value FROM cursorDiskKV WHERE key LIKE 'bubbleId:%' ORDER BY rowid").iterate()) {
+        const [, composer, bubble] = String(row.key).split(':');
+        let b; try { b = JSON.parse(row.value); } catch { continue; }
+        if (!bubbles.has(composer)) bubbles.set(composer, new Map());
+        bubbles.get(composer).set(bubble, b);
+      }
+      for (const [composer, map] of bubbles) {
+        let order = [...map.keys()];
+        const head = db.prepare('SELECT value FROM cursorDiskKV WHERE key = ?').get(`composerData:${composer}`);
+        try {
+          const headers = head && JSON.parse(head.value).fullConversationHeadersOnly;
+          if (Array.isArray(headers) && headers.length) order = headers.map(h => h && h.bubbleId).filter(id => map.has(id));
+        } catch { /* keep storage order */ }
+        for (const id of order) {
+          if (out.length >= MAX_MESSAGES) return;
+          const b = map.get(id);
+          if (b && b.type === 1) pushPair(out, 'user', b.text);
+          else if (b && b.type === 2) pushPair(out, 'assistant', b.text);
+        }
+      }
+    }
+    const legacy = db.prepare("SELECT value FROM ItemTable WHERE key = 'workbench.panel.aichat.view.aichat.chatdata'").get();
+    if (legacy) {
+      let data; try { data = JSON.parse(legacy.value); } catch { data = null; }
+      for (const tab of (data && Array.isArray(data.tabs) ? data.tabs : [])) {
+        for (const b of (Array.isArray(tab.bubbles) ? tab.bubbles : [])) {
+          if (out.length >= MAX_MESSAGES) return;
+          if (b && b.type === 'user') pushPair(out, 'user', b.text || b.rawText);
+          else if (b && b.type === 'ai') pushPair(out, 'assistant', b.text || b.rawText);
+        }
+      }
+    }
+  } catch { /* a locked or newer database: skip it */ }
+  finally { try { db.close(); } catch { /* closed */ } }
+}
+function parseCursorChats(userDir) {
+  const out = [];
+  const files = [path.join(userDir, 'globalStorage', 'state.vscdb')];
+  try {
+    for (const s of fs.readdirSync(path.join(userDir, 'workspaceStorage')).slice(0, 300)) files.push(path.join(userDir, 'workspaceStorage', s, 'state.vscdb'));
+  } catch { /* no workspaces */ }
+  for (const f of files) {
+    if (out.length >= MAX_MESSAGES) break;
+    if (fs.existsSync(f)) parseCursorDb(f, out);
+  }
+  return out;
+}
+
+// Where VS Code-family editors keep their user data on each platform.
+function editorUserDir(home, app) {
+  if (process.platform === 'win32') return path.join(home, 'AppData', 'Roaming', app, 'User');
+  if (process.platform === 'darwin') return path.join(home, 'Library', 'Application Support', app, 'User');
+  return path.join(home, '.config', app, 'User');
+}
+
 function discoverRoots({ home = os.homedir(), configDir } = {}) {
   const roots = [];
   // 1. ChatGPT data export: conversations.json — at the top level, nested in
@@ -364,6 +531,17 @@ function discoverRoots({ home = os.homedir(), configDir } = {}) {
   // 4. Cline (the VS Code agent) transcripts
   const clineDir = path.join(home, '.cline', 'data', 'sessions');
   if (fs.existsSync(clineDir)) roots.push({ kind: 'cline-sessions', path: clineDir, confidence: 'high' });
+  // 4b. Gemini CLI, GitHub Copilot Chat in VS Code, and Cursor
+  const geminiDir = path.join(home, '.gemini', 'tmp');
+  if (fs.existsSync(geminiDir)) roots.push({ kind: 'gemini-cli', path: geminiDir, confidence: 'high' });
+  for (const app of ['Code', 'Code - Insiders']) {
+    const dir = editorUserDir(home, app);
+    if (fs.existsSync(path.join(dir, 'workspaceStorage')) || fs.existsSync(path.join(dir, 'globalStorage', 'emptyWindowChatSessions'))) {
+      roots.push({ kind: 'copilot-chat', path: dir, confidence: 'high' });
+    }
+  }
+  const cursorDir = editorUserDir(home, 'Cursor');
+  if (fs.existsSync(cursorDir)) roots.push({ kind: 'cursor-chat', path: cursorDir, confidence: 'high' });
   // 5. Muse's own sessions
   if (configDir) {
     const sess = path.join(configDir, 'sessions');
@@ -405,6 +583,9 @@ function parseRoot(root) {
     case 'codex-sessions': return parseCodexSessions(root.path);
     case 'cline-sessions': return parseClineSessions(root.path);
     case 'muse-sessions': return parseMuseSessions(root.path);
+    case 'gemini-cli': return parseGeminiChats(root.path);
+    case 'copilot-chat': return parseCopilotChats(root.path);
+    case 'cursor-chat': return parseCursorChats(root.path);
     case 'web-cache': return parseWebCache(root.path);
     default: return [];
   }
@@ -441,4 +622,4 @@ function collectMessages(opts = {}) {
   return { messages: messages.slice(0, MAX_MESSAGES), roots: usedRoots };
 }
 
-module.exports = { discoverRoots, parseRoot, collectMessages, mergeTurns, parseChatgptExport, parseChatgptZip, parseChatgptData, parseClaudeProjects, parseCodexSessions, parseClineSessions, parseMuseSessions, parseWebCache };
+module.exports = { discoverRoots, parseRoot, collectMessages, mergeTurns, parseChatgptExport, parseChatgptZip, parseChatgptData, parseClaudeProjects, parseCodexSessions, parseClineSessions, parseMuseSessions, parseWebCache, parseGeminiChats, parseCopilotChats, parseCursorChats, copilotReplay };

@@ -391,3 +391,74 @@ button:disabled,[aria-disabled=true],select:disabled,input:disabled{cursor:not-a
 .mcp-preset:hover{border-color:var(--color-primary);background:color-mix(in srgb,var(--color-primary) 8%,var(--color-card))}
 
 @media(max-width:760px){#empty{padding:4vh 0 1vh}.empty-head{flex-wrap:wrap;gap:8px}.home-ideas{width:100%}}
+/* First-run setup card: three real steps, each ticks itself off from live
+   state. Sits between the greeting and the ideas, same column width. */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.setup-card{max-width:560px;width:100%;margin:6px auto 0;border:1px solid var(--color-border);border-radius:var(--radius-lg);background:var(--color-card);padding:14px 16px 6px;text-align:left}
+.setup-head{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}
+.setup-head h2{font-size:14px;font-weight:600;margin:0}
+.setup-count{font-size:12px;color:var(--color-muted-fg);font-variant-numeric:tabular-nums}
+.setup-hide{margin-left:auto;border:0;background:transparent;color:var(--color-muted-fg);font-size:12px;padding:6px 8px;min-height:32px;border-radius:var(--radius-sm);cursor:pointer}
+.setup-hide:hover{color:var(--color-foreground);background:var(--color-secondary)}
+.setup-steps{list-style:none;margin:0;padding:0;counter-reset:setup}
+.setup-step{counter-increment:setup;display:grid;grid-template-columns:22px 1fr;column-gap:12px;padding:12px 0;border-top:1px solid var(--color-border-soft)}
+.setup-step:first-child{border-top:0}
+.setup-mark{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--color-border);display:grid;place-items:center;font-size:11px;color:var(--color-muted-fg);font-variant-numeric:tabular-nums}
+.setup-mark::before{content:counter(setup)}
+.setup-step.is-done .setup-mark{border-color:var(--color-success);background:var(--color-success);color:#fff}
+.setup-step.is-done .setup-mark::before{content:'';width:9px;height:5px;border:solid currentColor;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+.setup-words strong{display:block;font-size:14px;font-weight:550}
+.setup-step.is-done .setup-words strong{color:var(--color-muted-fg);font-weight:500}
+.setup-words p{margin:2px 0 0;font-size:12.5px;line-height:1.5;color:var(--color-muted-fg);overflow-wrap:anywhere}
+.setup-actions{grid-column:2;display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.setup-actions:empty{display:none}
+.setup-btn{min-height:32px;padding:0 12px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-card);color:var(--color-foreground);font-size:13px;font-weight:550;cursor:pointer;transition:border-color var(--dur-fast) var(--ease-soft),background-color var(--dur-fast) var(--ease-soft)}
+.setup-btn:hover{border-color:var(--color-muted-fg)}
+.setup-btn.primary{background:var(--color-primary);border-color:var(--color-primary);color:var(--color-primary-fg)}
+.setup-btn.primary:hover{filter:brightness(1.06)}
+.setup-btn[aria-busy="true"]{opacity:.6;cursor:progress}
+.setup-btn:focus-visible,.setup-hide:focus-visible,.setup-select:focus-visible{outline:2px solid var(--color-ring);outline-offset:2px}
+.setup-select{min-height:32px;max-width:100%;padding:0 8px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface-subtle);color:var(--color-foreground);font-size:13px}
+
+/* "Your rules" under Learn my style, and the dialog it opens. */
+.rail-link{display:block;margin:0 0 2px 34px;padding:2px 0;border:0;background:transparent;color:var(--color-muted-fg);font-size:11px;text-decoration:underline;text-underline-offset:2px;cursor:pointer;min-height:24px}
+.rail-link:hover{color:var(--color-foreground)}
+.rail-link:focus-visible{outline:2px solid var(--color-ring);outline-offset:2px;border-radius:var(--radius-sm)}
+#style-rules{width:min(620px,92vw);max-height:86vh;overflow:auto;border:1px solid var(--color-border);border-radius:var(--radius-xl);padding:25px;color:var(--color-foreground);background:var(--color-popover);margin:auto}
+#style-rules::backdrop{background:var(--color-scrim)}
+#style-rules h3{font-size:12px;font-weight:600;color:var(--color-muted-fg);margin:20px 0 6px}
+#style-rules .style-rules{list-style:none;margin:0;padding:0}
+#style-rules .style-rules li{display:flex;align-items:flex-start;gap:14px;padding:10px 0;border-top:1px solid var(--color-border-soft);font-size:13.5px;line-height:1.5}
+#style-rules .style-rules li span{flex:1;min-width:0;overflow-wrap:anywhere}
+#style-rules .style-rules li button{flex:none;min-height:30px;padding:0 10px;font-size:12px}
+.style-rules-empty{color:var(--color-muted-fg);font-size:13px;margin:18px 0}
+#style-rules-error{color:var(--color-destructive);font-size:12px;min-height:1em}
+
+/* Memory viewer: why the last answer used what it used, search, inline edit. */
+.mem-why{border:1px solid var(--color-border);border-radius:var(--radius-lg);background:var(--color-surface-subtle);padding:12px 14px;margin:4px 0 16px}
+.mem-why h3{font-size:12.5px;font-weight:600;margin:0}
+.mem-why-q{font-size:12px;color:var(--color-muted-fg);margin:3px 0 8px;overflow-wrap:anywhere}
+.mem-why ul{list-style:none;margin:0;padding:0}
+.mem-why li{display:flex;flex-direction:column;gap:2px;padding:7px 0;border-top:1px solid var(--color-border-soft)}
+.mem-why-text{font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.mem-why-reason{font-size:11.5px;color:var(--color-muted-fg);font-variant-numeric:tabular-nums}
+.mem-tools{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+.mem-search{flex:1;min-width:0;min-height:32px;padding:0 10px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface-subtle);color:var(--color-foreground);font-size:13px}
+.mem-search:focus-visible,.mr-edit:focus-visible{outline:2px solid var(--color-ring);outline-offset:1px}
+.mem-count{font-size:11.5px;color:var(--color-muted-fg);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mr-edit{width:100%;resize:vertical;font:inherit;font-size:13px;line-height:1.5;padding:8px 10px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface-subtle);color:var(--color-foreground)}
+.mr-edit-bar{display:flex;gap:8px;margin-top:8px}
+.mr-btn.primary{background:var(--color-primary);border-color:var(--color-primary);color:var(--color-primary-fg)}
+
+/* Settings > Memory embeddings > Memory language */
+.memory-models{display:flex;flex-direction:column;border:1px solid var(--color-border);border-radius:var(--radius-md);margin-top:6px}
+.memory-model{display:flex;align-items:center;gap:14px;padding:10px 12px;border-top:1px solid var(--color-border-soft)}
+.memory-model:first-child{border-top:0}
+.memory-model-words{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.memory-model-words strong{font-size:13px;font-weight:600}
+.memory-model-words span{font-size:12px;color:var(--color-muted-fg);line-height:1.45}
+.memory-model-action{flex:none;display:flex;align-items:center;gap:8px}
+.memory-model-action progress{width:110px;height:6px;accent-color:var(--color-primary)}
+.memory-model-tag{font-size:11.5px;font-weight:600;color:var(--color-success)}
+.memory-model-action .btn-ghost{min-height:32px;padding:0 12px;border:1px solid var(--color-border);border-radius:var(--radius-md)}
+.memory-model-action .btn-ghost:hover{background:var(--color-surface-subtle);border-color:var(--color-input)}

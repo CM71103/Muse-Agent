@@ -102,7 +102,117 @@ function renderEmpty() {
     row.append(svg, words, go);
     row.addEventListener('click', () => { if (!busy && !loadingSession) { input.value = task; autosize(); input.focus(); } }); ideas.append(row);
   }
-  box.append(head, text, ideas); transcript.append(box);
+  const setup = document.createElement('section'); setup.className = 'setup-card'; setup.hidden = true;
+  setup.setAttribute('aria-labelledby', 'setup-title');
+  box.append(head, text, setup, ideas); transcript.append(box);
+  void fillSetupCard(setup);
+}
+
+// First-run checklist on the empty screen: connect a model, learn the
+// user's style, choose a folder. It reads live state each time, so a step
+// ticks itself off however it was done, and the card goes away once all
+// three are done or the user hides it.
+async function fillSetupCard(setup) {
+  const api = window.muse || {};
+  if (!api.setupState) return;
+  let state, settings, voice, project;
+  try {
+    [state, settings, voice, project] = await Promise.all([
+      api.setupState(), api.getSettings(),
+      api.voiceStatus ? api.voiceStatus().catch(() => null) : null,
+      api.getProjectScope ? api.getProjectScope().catch(() => null) : null,
+    ]);
+  } catch { return; }
+  if (!setup.isConnected || (state && state.dismissed)) return;
+  const loopback = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(String(settings && settings.base_url || ''));
+  const steps = [
+    !!(settings && (settings.has_key || loopback)),
+    !!(voice && voice.calibrated),
+    !!(project && project.project),
+  ];
+  if (steps.every(Boolean)) { setup.hidden = true; setup.replaceChildren(); return; }
+  const refill = () => { void fillSetupCard(setup); };
+
+  const header = document.createElement('div'); header.className = 'setup-head';
+  const title = document.createElement('h2'); title.id = 'setup-title'; title.textContent = 'Get set up';
+  const count = document.createElement('span'); count.className = 'setup-count';
+  count.textContent = `${steps.filter(Boolean).length} of 3 done`;
+  const hide = document.createElement('button'); hide.type = 'button'; hide.className = 'setup-hide'; hide.textContent = 'Hide';
+  hide.addEventListener('click', guarded(async () => { await api.setupDismiss(); setup.remove(); }));
+  header.append(title, count, hide);
+  const list = document.createElement('ol'); list.className = 'setup-steps';
+  const pending = [];   // rows built off-DOM, swapped in at once so nothing flickers
+
+  const row = (done, name, detail) => {
+    const li = document.createElement('li'); li.className = 'setup-step' + (done ? ' is-done' : '');
+    const mark = document.createElement('span'); mark.className = 'setup-mark'; mark.setAttribute('aria-hidden', 'true');
+    const words = document.createElement('div'); words.className = 'setup-words';
+    const strong = document.createElement('strong');
+    const status = document.createElement('span'); status.className = 'sr-only'; status.textContent = done ? 'Done: ' : 'To do: ';
+    strong.append(status, name);
+    const p = document.createElement('p'); p.textContent = detail;
+    words.append(strong, p);
+    const actions = document.createElement('div'); actions.className = 'setup-actions';
+    li.append(mark, words, actions); pending.push(li);
+    return { p, actions };
+  };
+  const button = (label, onClick, primary) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    b.className = primary ? 'setup-btn primary' : 'setup-btn';
+    b.addEventListener('click', guarded(async () => {
+      if (b.getAttribute('aria-busy') === 'true') return;
+      b.setAttribute('aria-busy', 'true'); b.disabled = true;
+      try { await onClick(); } finally { b.removeAttribute('aria-busy'); b.disabled = false; }
+    }));
+    return b;
+  };
+
+  // 1. A model to chat with. A server already running here needs no key.
+  if (steps[0]) {
+    row(true, 'Connect a model', `Chatting with ${settings.model || 'your model'}.`);
+  } else {
+    const r = row(false, 'Connect a model', '');
+    const found = api.detectLocalModels ? await api.detectLocalModels().catch(() => []) : [];
+    if (!setup.isConnected) return;
+    if (found.length) {
+      const server = found[0];
+      const n = server.models.length;
+      r.p.textContent = `${server.label} is running on this computer with ${n} model${n === 1 ? '' : 's'}. It needs no key, and your chats stay on this computer.`;
+      const label = document.createElement('label'); label.className = 'sr-only'; label.htmlFor = 'setup-model'; label.textContent = `Model from ${server.label}`;
+      const pick = document.createElement('select'); pick.id = 'setup-model'; pick.className = 'setup-select';
+      for (const id of server.models) { const o = document.createElement('option'); o.value = id; o.textContent = id; pick.append(o); }
+      r.actions.append(label, pick, button('Use this model', async () => {
+        const res = await api.saveSettings({ base_url: server.base_url, model: pick.value, visible_models: server.models });
+        if (!res || !res.ok) { addSysNote(`could not connect to ${server.label}: ${res && res.error || 'unknown error'}`, true); return; }
+        addSysNote(`connected to ${server.label}: chatting with ${pick.value} on this computer`);
+        modelRevision++; await refreshStatus();
+        refill();
+      }, true));
+    } else {
+      r.p.textContent = 'Add an API key from any OpenAI-compatible provider, or start Ollama or LM Studio to run a model on this computer for free.';
+      r.actions.append(button('Add a key', async () => { await openSettings(); }, true), button('Check again', async () => refill()));
+    }
+  }
+
+  // 2. Learn the answer style from chats already on this computer.
+  if (steps[1]) {
+    row(true, 'Learn my style', `Learned from ${Number(voice.messages || 0).toLocaleString()} messages in your local AI chats.`);
+  } else {
+    const r = row(false, 'Learn my style', 'Reads the AI chats already on this computer, such as Claude Code, Codex and ChatGPT, and learns which answers you kept. Only rules are saved, never your messages.');
+    r.actions.append(button('Learn my style', async () => { await learnMyStyle(); refill(); }, steps[0]));
+  }
+
+  // 3. A folder to work in.
+  if (steps[2]) {
+    row(true, 'Choose a folder', `Working in ${project.project}.`);
+  } else {
+    const r = row(false, 'Choose a folder', 'Muse reads inside this folder without asking, and asks before it changes anything.');
+    r.actions.append(button('Choose a folder', async () => { await pickProject(); refill(); }));
+  }
+  if (!setup.isConnected) return;
+  list.append(...pending);
+  setup.replaceChildren(header, list);
+  setup.hidden = false;
 }
 
 // Mini spark mark: the agent's logo chip (sidebar brand + message pip).
@@ -1838,6 +1948,126 @@ async function showVoiceProfile() {
     addMsg('assistant', `**Answer-style profile**: learned locally from ${st.messages} messages in your previous AI conversations${liked} (style metrics only, no content kept).\n\n${rules.map(r => '- ' + r).join('\n')}`);
   } catch (e) { reportError(e); }
 }
+// The learned rules, grouped by where they came from, each removable.
+const STYLE_SOURCES = [
+  ['chats', 'From your AI chats on this computer'],
+  ['accepted', 'From answers you accepted'],
+  ['graded', 'From your thumbs up and down in Muse'],
+];
+function renderStyleRules(data) {
+  const list = $('style-rules-list'); list.replaceChildren();
+  const rules = (data && data.rules) || [];
+  const removed = (data && data.removed) || 0;
+  const restore = $('style-rules-restore');
+  restore.hidden = !removed;
+  restore.textContent = `Bring back ${removed} removed rule${removed === 1 ? '' : 's'}`;
+  if (!rules.length) {
+    const p = document.createElement('p'); p.className = 'style-rules-empty';
+    p.textContent = removed ? 'Every rule is removed, so Muse answers in its default style.' : 'No rules yet. Press Learn again to read the AI chats on this computer.';
+    list.append(p); return;
+  }
+  for (const [source, heading] of STYLE_SOURCES) {
+    const group = rules.filter(r => r.source === source);
+    if (!group.length) continue;
+    const h = document.createElement('h3'); h.textContent = heading;
+    const ul = document.createElement('ul'); ul.className = 'style-rules';
+    for (const rule of group) {
+      const li = document.createElement('li');
+      const text = document.createElement('span'); text.textContent = rule.text;
+      const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', `Remove rule: ${rule.text}`);
+      remove.addEventListener('click', guarded(async () => {
+        remove.disabled = true;
+        const res = await window.muse.voiceRemoveRule(rule.text);
+        if (!res || !res.ok) { $('style-rules-error').textContent = res && res.error || 'Could not remove the rule'; remove.disabled = false; return; }
+        $('style-rules-error').textContent = '';
+        renderStyleRules(res);
+        $('style-rules-close').focus();
+      }));
+      li.append(text, remove); ul.append(li);
+    }
+    list.append(h, ul);
+  }
+}
+// Settings > Memory embeddings: the English model that ships with Muse, or
+// the multilingual one, downloaded on request and verified before use.
+const MEMORY_MODEL_DETAIL = {
+  'bge-small-en-v1.5': 'Built in. Best for English.',
+  'multilingual-e5-small': 'Hindi, Telugu, Chinese, Spanish and about 100 more languages, including questions in one language about notes in another.',
+};
+let memoryModelProgressOff = null;
+async function renderMemoryModels() {
+  const box = $('memory-models'); const status = $('memory-models-status');
+  if (!box || !window.muse.localMemoryModels) return;
+  let info;
+  try { info = await window.muse.localMemoryModels(); } catch { return; }
+  if (!info || !info.ok) return;
+  box.replaceChildren();
+  status.textContent = info.remote ? 'Memory uses the provider set below. Clear the Embeddings URL to use one of these instead.' : '';
+  for (const m of info.models) {
+    const row = document.createElement('div'); row.className = 'memory-model' + (m.id === info.active ? ' is-active' : '');
+    const words = document.createElement('div'); words.className = 'memory-model-words';
+    const name = document.createElement('strong'); name.textContent = m.label;
+    const detail = document.createElement('span'); detail.textContent = MEMORY_MODEL_DETAIL[m.id] || '';
+    words.append(name, detail);
+    const action = document.createElement('div'); action.className = 'memory-model-action';
+    if (m.id === info.active) {
+      const tag = document.createElement('span'); tag.className = 'memory-model-tag'; tag.textContent = 'In use'; action.append(tag);
+    } else if (m.installed) {
+      const use = document.createElement('button'); use.type = 'button'; use.className = 'btn-ghost'; use.textContent = 'Use';
+      use.setAttribute('aria-label', `Use the ${m.label} memory model`);
+      use.disabled = !!info.remote;
+      use.addEventListener('click', guarded(async () => {
+        use.disabled = true; status.textContent = 'Switching. Muse re-indexes your memories in the background.';
+        const res = await window.muse.saveSettings({ embed_local_model: m.id });
+        if (!res || !res.ok) { status.textContent = `Could not switch: ${res && res.error || 'unknown error'}`; use.disabled = false; return; }
+        status.textContent = `Memory now uses the ${m.label} model. Existing memories are re-indexed in the background.`;
+        await renderMemoryModels();
+      }));
+      action.append(use);
+    } else {
+      const get = document.createElement('button'); get.type = 'button'; get.className = 'btn-ghost'; get.textContent = `Download ${m.sizeMB} MB`;
+      get.setAttribute('aria-label', `Download the ${m.label} memory model, ${m.sizeMB} MB`);
+      get.addEventListener('click', guarded(async () => {
+        const bar = document.createElement('progress'); bar.max = 100; bar.value = 0; bar.setAttribute('aria-label', `Downloading ${m.label} model`);
+        const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'btn-ghost'; cancel.textContent = 'Cancel';
+        cancel.addEventListener('click', () => { void window.muse.cancelMemoryModelDownload(); });
+        action.replaceChildren(bar, cancel);
+        status.textContent = 'Downloading. Each file is checked against its published checksum before use.';
+        memoryModelProgressOff?.();
+        memoryModelProgressOff = window.muse.onMemoryModelProgress(p => {
+          if (p.id !== m.id) return;
+          const pct = Math.min(100, Math.round(p.done / p.total * 100));
+          bar.value = pct; status.textContent = `Downloading ${pct}%`;
+        });
+        const res = await window.muse.downloadMemoryModel(m.id);
+        memoryModelProgressOff?.(); memoryModelProgressOff = null;
+        if (!res || !res.ok) { status.textContent = `Download stopped: ${res && res.error || 'unknown error'}`; await renderMemoryModels(); return; }
+        status.textContent = 'Downloaded and verified. Press Use to switch memory to it.';
+        await renderMemoryModels();
+        status.textContent = 'Downloaded and verified. Press Use to switch memory to it.';
+      }));
+      action.append(get);
+    }
+    row.append(words, action); box.append(row);
+  }
+}
+
+async function openStyleRules() {
+  $('style-rules-error').textContent = '';
+  renderStyleRules(await window.muse.voiceRules());
+  const dlg = $('style-rules');
+  if (!dlg.open) dlg.showModal();
+}
+$('btn-style-rules')?.addEventListener('click', guarded(openStyleRules));
+$('style-rules-close')?.addEventListener('click', () => $('style-rules').close());
+$('style-rules-restore')?.addEventListener('click', guarded(async () => { renderStyleRules(await window.muse.voiceRestoreRules()); }));
+$('style-rules-relearn')?.addEventListener('click', guarded(async () => {
+  const b = $('style-rules-relearn'); b.disabled = true; b.textContent = 'Reading your chats…';
+  try { await learnMyStyle(); renderStyleRules(await window.muse.voiceRules()); }
+  finally { b.disabled = false; b.textContent = 'Learn again'; }
+}));
+
 async function recalibrateVoice() {
   try {
     const res = await window.muse.voiceCalibrate();
@@ -2187,6 +2417,7 @@ async function openSettings(tab) {
   // research keys: show presence only, never the value
   await refreshResearchSettings();
   modelUI.load(s); modelUI.setLocked(false); settingsUI?.loaded(s);
+  void renderMemoryModels();
   } catch (e) { settingsUI?.failedLoad(); $('settings-err').textContent = `Cannot load connection: ${e.message || e}`; }
 }
 
@@ -2373,7 +2604,8 @@ async function openMemory() {
       $('mem-rows').append(d);
       return;
     }
-    const rows = res.memories || [];
+    const rows = (res.memories || []).filter(m => m.status !== 'deleted' && m.status !== 'superseded');
+    await renderRecallExplain();
     if (!rows.length) {
       const d = document.createElement('div');
       d.className = 'mem-empty';
@@ -2381,62 +2613,127 @@ async function openMemory() {
       $('mem-rows').append(d);
       return;
     }
-    for (const m of rows) {
-      const row = document.createElement('div');
-      row.className = 'mem-row';
-      const txt = document.createElement('div');
-      txt.className = 'mr-text';
-      txt.textContent = m.text || '';
-      const meta = document.createElement('div');
-      meta.className = 'mr-meta';
-      const pill = document.createElement('span');
-      pill.className = `mr-pill ${m.status}`;
-      pill.textContent = m.status;
-      meta.append(pill);
-      for (const k of [m.type, m.provenance, m.trust_tier]) {
-        const s = document.createElement('span');
-        s.textContent = k;
-        meta.append(s);
-      }
-      if (m.injection_risk > 0) {
-        const r = document.createElement('span');
-        r.textContent = `risk ${m.injection_risk}`;
-        r.style.color = 'var(--amber)';
-        meta.append(r);
-      }
-      // quarantined rows: the ONLY way out is explicit user review (spec §7)
-      if (m.status === 'quarantined') {
-        const safe = document.createElement('button');
-        safe.className = 'mr-btn safe';
-        safe.textContent = 'review: safe';
-        safe.addEventListener('click', async () => {
-          const r=await window.muse.memoryQuarantineReview({ id: m.id, verdict: 'safe' });
-          if(!r.ok){sub.textContent=r.error || r.reason;return;}
-          openMemory();   // re-render
-        });
-        meta.append(safe);
-      }
-      const del = document.createElement('button');
-      del.className = 'mr-btn danger';
-      del.textContent = 'delete';
-      del.addEventListener('click', async () => {
-        const r=await window.muse.memoryDelete(m.id);
-        if(!r.ok){sub.textContent=r.error || r.reason;return;}
-        openMemory();   // re-render
-      });
-      const acts = document.createElement('span');
-      acts.className = 'mr-actions';
-      acts.append(del);
-      meta.append(acts);
-      row.append(txt, meta);
-      $('mem-rows').append(row);
-    }
+    const tools = document.createElement('div'); tools.className = 'mem-tools';
+    const search = document.createElement('input'); search.type = 'search'; search.className = 'mem-search';
+    search.placeholder = 'Search memories…'; search.setAttribute('aria-label', 'Search memories');
+    const count = document.createElement('span'); count.className = 'mem-count'; count.setAttribute('role', 'status');
+    tools.append(search, count);
+    const list = document.createElement('div'); list.className = 'mem-list';
+    $('mem-rows').append(tools, list);
+    const draw = () => {
+      const q = search.value.trim().toLowerCase();
+      const shown = q ? rows.filter(m => String(m.text || '').toLowerCase().includes(q)) : rows;
+      count.textContent = q ? `${shown.length} of ${rows.length}` : `${rows.length} memories`;
+      list.replaceChildren(...shown.map(m => memRow(m, sub)));
+      if (!shown.length) { const d = document.createElement('div'); d.className = 'mem-empty'; d.textContent = 'No memory contains that text.'; list.append(d); }
+    };
+    search.addEventListener('input', draw);
+    draw();
   } catch (e) {
     const d = document.createElement('div');
     d.className = 'mem-empty';
     d.textContent = `memory panel error: ${String(e && e.message || e)}`;
     $('mem-rows').append(d);
   }
+}
+
+// One stored memory: its text, what kind it is, and edit or delete.
+function memRow(m, sub) {
+  const row = document.createElement('div');
+  row.className = 'mem-row';
+  const txt = document.createElement('div');
+  txt.className = 'mr-text';
+  txt.textContent = m.text || '';
+  const meta = document.createElement('div');
+  meta.className = 'mr-meta';
+  const pill = document.createElement('span');
+  pill.className = `mr-pill ${m.status}`;
+  pill.textContent = m.status === 'pending_embed' ? 'indexing' : m.status;
+  meta.append(pill);
+  for (const k of [m.type, m.provenance === 'user' ? 'you said' : m.provenance]) {
+    if (!k) continue;
+    const s = document.createElement('span'); s.textContent = k; meta.append(s);
+  }
+  if (m.last_used) { const s = document.createElement('span'); s.textContent = `used ${relativeStamp(m.last_used)}`; meta.append(s); }
+  if (m.injection_risk > 0) {
+    const r = document.createElement('span');
+    r.textContent = 'looks like instructions';
+    r.style.color = 'var(--amber)';
+    meta.append(r);
+  }
+  const acts = document.createElement('span');
+  acts.className = 'mr-actions';
+  // quarantined rows: the ONLY way out is explicit user review (spec §7)
+  if (m.status === 'quarantined') {
+    const safe = document.createElement('button');
+    safe.className = 'mr-btn safe';
+    safe.textContent = 'mark safe';
+    safe.addEventListener('click', async () => {
+      const r = await window.muse.memoryQuarantineReview({ id: m.id, verdict: 'safe' });
+      if (!r.ok) { sub.textContent = r.error || r.reason; return; }
+      openMemory();
+    });
+    acts.append(safe);
+  }
+  const edit = document.createElement('button');
+  edit.className = 'mr-btn';
+  edit.textContent = 'edit';
+  edit.setAttribute('aria-label', 'Edit this memory');
+  edit.addEventListener('click', () => {
+    const area = document.createElement('textarea'); area.className = 'mr-edit'; area.value = m.text || ''; area.rows = Math.min(8, Math.max(2, Math.ceil((m.text || '').length / 80)));
+    area.setAttribute('aria-label', 'Memory text');
+    const save = document.createElement('button'); save.className = 'mr-btn primary'; save.textContent = 'save';
+    const cancel = document.createElement('button'); cancel.className = 'mr-btn'; cancel.textContent = 'cancel';
+    const bar = document.createElement('div'); bar.className = 'mr-edit-bar'; bar.append(save, cancel);
+    txt.replaceWith(area); meta.hidden = true; row.append(bar); area.focus();
+    cancel.addEventListener('click', () => { area.replaceWith(txt); bar.remove(); meta.hidden = false; edit.focus(); });
+    save.addEventListener('click', async () => {
+      save.disabled = true; save.textContent = 'saving…';
+      const r = await window.muse.memoryEdit(m.id, area.value);
+      if (!r || !r.ok) { sub.textContent = `could not save: ${r && (r.error || r.reason) || 'unknown error'}`; save.disabled = false; save.textContent = 'save'; return; }
+      sub.textContent = r.status === 'quarantined' ? 'saved, but the new text looks like instructions, so it waits for your review' : 'saved: Muse uses the corrected text from the next answer';
+      openMemory();
+    });
+  });
+  const del = document.createElement('button');
+  del.className = 'mr-btn danger';
+  del.textContent = 'delete';
+  del.addEventListener('click', async () => {
+    const r = await window.muse.memoryDelete(m.id);
+    if (!r.ok) { sub.textContent = r.error || r.reason; return; }
+    openMemory();
+  });
+  acts.append(edit, del);
+  meta.append(acts);
+  row.append(txt, meta);
+  return row;
+}
+
+// "Used for your last answer": which memories went in and why.
+async function renderRecallExplain() {
+  if (!window.muse.memoryExplain) return;
+  let x;
+  try { x = await window.muse.memoryExplain(); } catch { return; }
+  if (!x || !x.ok || !x.records || !x.records.length) return;
+  const box = document.createElement('section'); box.className = 'mem-why';
+  box.setAttribute('aria-labelledby', 'mem-why-title');
+  const h = document.createElement('h3'); h.id = 'mem-why-title'; h.textContent = 'Used for your last answer';
+  const q = document.createElement('p'); q.className = 'mem-why-q';
+  const short = x.question.length > 140 ? x.question.slice(0, 140) + '…' : x.question;
+  q.textContent = `${short ? `“${short}” · ` : ''}${x.records.length} memor${x.records.length === 1 ? 'y' : 'ies'} · ${x.tokens_used} of ${x.tokens_budget} memory tokens`;
+  const ul = document.createElement('ul');
+  for (const r of x.records) {
+    const li = document.createElement('li');
+    const t = document.createElement('span'); t.className = 'mem-why-text'; t.textContent = r.text == null ? '(since deleted)' : r.text;
+    const why = document.createElement('span'); why.className = 'mem-why-reason';
+    const pct = (v) => `${Math.round(v * 100)}%`;
+    why.textContent = r.reason === 'preference' ? 'a preference you stated, always included'
+      : r.reason === 'asked' ? 'you asked what Muse remembers'
+      : [r.match != null ? `matches your question ${pct(r.match)}` : '', r.usefulness != null ? `helpfulness from past grades ${pct(r.usefulness)}` : ''].filter(Boolean).join(' · ');
+    li.append(t, why); ul.append(li);
+  }
+  box.append(h, q, ul);
+  $('mem-rows').append(box);
 }
 
 /* ---------- health metrics + policy toggles (memory drawer) ---------- */
@@ -3187,6 +3484,7 @@ const MENUS = {
     { label: 'Answer style', run: () => showVoiceProfile() },
     { sep: true },
     { label: 'Settings', hint: 'Ctrl ,', run: () => openSettings() },
+    { label: 'Your answer style rules', hint: 'Style', run: () => { void openStyleRules().catch(reportError); } },
   ],
   view: () => [
     { label: 'Appearance', heading: true },

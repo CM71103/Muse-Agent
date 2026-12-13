@@ -564,8 +564,8 @@ async function mkAgent(opts = {}) {
       // memory looking empty until someone finds "Re-index memory".
       if (mem.emb.local) {
         setTimeout(() => {
-          mem.reindexPins().then(r => {
-            if (r && r.reindexed) send('agent-event', { type: 'info', text: `memory: re-indexed ${r.reindexed} memories for the built-in embedding model` });
+          mem.reindexAllProjects().then(r => {
+            if (r && r.reindexed) send('agent-event', { type: 'info', text: `memory: re-indexed ${r.reindexed} memories across ${r.projects} projects for the built-in embedding model` });
           }).catch(err => console.error('memory re-index failed:', err.message));
         }, 5000).unref?.();
       }
@@ -1145,6 +1145,24 @@ ipcMain.handle('visual:page-forget', (e, id) => {
   requireTrusted(e);
   return require('../harness/visual-tools.ts').forgetPage(String(id || '')) ? { ok: true } : { ok: false, error: 'not found' };
 });
+// ---- first-run setup: local model servers and the setup card ----
+ipcMain.handle('local-models:detect', async (e) => {
+  requireTrusted(e);
+  return await require('./local-models').detectLocalModels();
+});
+const setupStateFile = () => path.join(configDir(), 'setup.json');
+ipcMain.handle('setup:state', (e) => {
+  requireTrusted(e);
+  try { return { dismissed: !!JSON.parse(fs.readFileSync(setupStateFile(), 'utf8')).dismissed }; }
+  catch { return { dismissed: false }; }
+});
+ipcMain.handle('setup:dismiss', (e) => {
+  requireTrusted(e);
+  fs.mkdirSync(configDir(), { recursive: true });
+  fs.writeFileSync(setupStateFile(), JSON.stringify({ dismissed: true, at: new Date().toISOString() }));
+  return { ok: true };
+});
+
 ipcMain.handle('voice:status', (e) => {
   requireTrusted(e);
   return require('../harness/voice').status();
@@ -1186,6 +1204,19 @@ function runVoiceCalibration() {
 ipcMain.handle('voice:calibrate', async (e) => {
   requireTrusted(e);
   return await runVoiceCalibration();
+});
+ipcMain.handle('voice:rules', (e) => {
+  requireTrusted(e);
+  return require('../harness/voice').rules();
+});
+ipcMain.handle('voice:remove-rule', (e, text) => {
+  requireTrusted(e);
+  try { return { ok: true, ...require('../harness/voice').removeRule(text) }; }
+  catch (err) { return { ok: false, error: String(err && err.message || err) }; }
+});
+ipcMain.handle('voice:restore-rules', (e) => {
+  requireTrusted(e);
+  return { ok: true, ...require('../harness/voice').restoreRules() };
 });
 ipcMain.handle('voice:reset', (e) => {
   requireTrusted(e);
@@ -1891,6 +1922,7 @@ ipcMain.handle('settings:save', async (e, patch) => {
     // embeddings (optional overrides; '' clears back to chat-endpoint fallback)
     if (typeof p.embed_base_url === 'string') cfg.memory.embed_base_url = p.embed_base_url.trim();
     if (typeof p.embed_model === 'string' && p.embed_model.trim()) cfg.memory.embed_model = p.embed_model.trim();
+    if (typeof p.embed_local_model === 'string') cfg.memory.embed_local_model = p.embed_local_model;
     if (typeof p.embed_api_key === 'string' && p.embed_api_key.trim()) {
       keyPatch.embed = p.embed_api_key.trim();
       cfg.memory.embed_api_key = p.embed_api_key.trim();
@@ -2025,12 +2057,70 @@ ipcMain.handle('memory:list', async (e) => {
       .map(m => ({
         id: m.id, type: m.type, provenance: m.provenance, trust_tier: m.trust_tier,
         status: m.status, injection_risk: m.injection_risk,
-        created_at: m.created_at, text: String(m.text || '').slice(0, 200),
+        created_at: m.created_at, last_used: m.last_used || null, text: String(m.text || '').slice(0, 4000),
       }));
     return { ok: true, memories: rows };
   } catch (e) {
     return { ok: false, error: String(e && e.message || e) };
   }
+});
+
+// Memory models that run on this computer: which exist, which is installed,
+// which serves memory now, and a verified download for the optional one.
+ipcMain.handle('memory:local-models', (e) => {
+  requireTrusted(e);
+  const localEmbed = require('../memory/adapters/local-embed');
+  const cfg = loadConfig();
+  return {
+    ok: true,
+    models: localEmbed.listModels(),
+    selected: localEmbed.selectedModel(cfg.memory || {}),
+    active: agent && agent.memory && agent.memory.emb.local ? agent.memory.emb.model : null,
+    remote: !localEmbed.usesLocal(cfg.memory || {}),
+  };
+});
+let localModelDownload = null;
+ipcMain.handle('memory:local-model:download', async (e, id) => {
+  requireTrusted(e);
+  if (localModelDownload) return { ok: false, error: 'A memory model is already downloading' };
+  const localEmbed = require('../memory/adapters/local-embed');
+  const ac = new AbortController();
+  localModelDownload = ac;
+  let last = 0;
+  try {
+    await localEmbed.downloadModel(String(id || ''), {
+      signal: ac.signal,
+      onProgress: (done, total) => {
+        const now = Date.now();
+        if (now - last < 250 && done < total) return;
+        last = now;
+        send('local-model-progress', { id, done, total });
+      },
+    });
+    return { ok: true, id };
+  } catch (err) {
+    return { ok: false, error: ac.signal.aborted ? 'Download cancelled' : String(err && err.message || err) };
+  } finally { localModelDownload = null; }
+});
+ipcMain.handle('memory:local-model:cancel', (e) => {
+  requireTrusted(e);
+  if (localModelDownload) localModelDownload.abort();
+  return { ok: true };
+});
+
+ipcMain.handle('memory:edit', async (e, { id, text } = {}) => {
+  requireTrusted(e);
+  if (!agent || !agent.memory) return { ok: false, error: 'memory disabled' };
+  if (agentBusy) return { ok: false, error: 'Wait for the current answer to finish before editing memory.' };
+  try { return await agent.memory.editMemory(String(id || ''), String(text || '')); }
+  catch (err) { return { ok: false, error: String(err && err.message || err) }; }
+});
+
+ipcMain.handle('memory:explain', async (e) => {
+  requireTrusted(e);
+  if (!agent || !agent.memory) return { ok: false, error: 'memory disabled' };
+  try { return agent.memory.explainTurn(agent.lastMemoryTurnId || agent.memory.latestRecallTurnId()); }
+  catch (err) { return { ok: false, error: String(err && err.message || err) }; }
 });
 
 ipcMain.handle('memory:delete', async (e, id) => {

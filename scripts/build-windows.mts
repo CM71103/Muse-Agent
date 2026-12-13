@@ -22,6 +22,24 @@ export function toolOptions(options: Record<string, any> = {}, env = process.env
   return options.env ? { ...options, env: { ...env, ...options.env } } : options;
 }
 
+// Azure Trusted Signing (docs/code-signing.md). Signing runs only when every
+// value is present; a partial set stops the build instead of quietly
+// shipping an unsigned release that was meant to be signed.
+const SIGN_VARS = ['MUSE_SIGN_ENDPOINT', 'MUSE_SIGN_ACCOUNT', 'MUSE_SIGN_PROFILE', 'MUSE_SIGN_PUBLISHER', 'AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET'];
+export function signingArgs(env: NodeJS.ProcessEnv) {
+  const set = SIGN_VARS.filter(k => env[k] && String(env[k]).trim());
+  if (!set.length) return [];
+  if (set.length !== SIGN_VARS.length) {
+    throw Error(`Code signing is half configured. Missing: ${SIGN_VARS.filter(k => !set.includes(k)).join(', ')}`);
+  }
+  return [
+    `--config.win.azureSignOptions.endpoint=${env.MUSE_SIGN_ENDPOINT}`,
+    `--config.win.azureSignOptions.codeSigningAccountName=${env.MUSE_SIGN_ACCOUNT}`,
+    `--config.win.azureSignOptions.certificateProfileName=${env.MUSE_SIGN_PROFILE}`,
+    `--config.win.azureSignOptions.publisherName=${env.MUSE_SIGN_PUBLISHER}`,
+  ];
+}
+
 export function main(args: string[]) {
   if (process.platform !== 'win32') throw Error('Run Windows release packaging on Windows');
   const require = createRequire(import.meta.url);
@@ -37,7 +55,9 @@ export function main(args: string[]) {
   console.log(`Windows release output: ${output}`);
   const electronDist = path.dirname(require('electron'));
   process.chdir(root);
-  process.argv = [process.execPath, require.resolve('electron-builder/cli.js'), ...args, `--config.directories.output=${output}`, `--config.electronDist=${electronDist}`];
+  const signing = signingArgs(process.env);
+  console.log(signing.length ? `Signing with Azure Trusted Signing as ${process.env.MUSE_SIGN_PUBLISHER}` : 'Unsigned build: Windows will show a SmartScreen warning (see docs/code-signing.md)');
+  process.argv = [process.execPath, require.resolve('electron-builder/cli.js'), ...args, ...signing, `--config.directories.output=${output}`, `--config.electronDist=${electronDist}`];
   require('electron-builder/cli.js');
 }
 

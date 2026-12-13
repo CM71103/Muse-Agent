@@ -56,3 +56,54 @@ test('a layer with no embedding settings stores and recalls with the built-in mo
   assert.ok(ctx.payload.includes('node --test'), ctx.payload);
   assert.ok(!ctx.payload.includes('favourite colour'), 'an unrelated note stays below the calibrated cutoff');
 });
+
+test('re-indexing reaches every project and embeds rows still waiting', { skip: !haveModel }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-local-reindex-'));
+  const mem = new MemoryLayer({
+    llm: { base_url: 'http://127.0.0.1:9/v1', api_key: '', api_key_env: 'MUSE_TEST_KEY_UNUSED' },
+    memory: { enabled: true, budget_tokens: 1200, score_cutoff: 0.2, project_id_strategy: 'manual' },
+  }, { dataDir: dir, projectId: 'open-project' });
+  t.after(() => { mem.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  await mem.ingest([{ source_event_id: 'a', text: 'Builds use bun.', provenance: 'tool' }]);
+  // A project that is not open, embedded earlier by a hosted model.
+  const now = new Date().toISOString();
+  mem.store.insertMemory({ id: 'old-1', project_id: 'other-project', source_event_id: 'o1', type: 'fact', text: 'Deploys go through GitHub Actions.',
+    status: 'active', embedding: new Array(1024).fill(0.01), model_pin: '@cf/qwen/qwen3-embedding-0.6b', dims: 1024, generation: 'v1', created_at: now, updated_at: now });
+  const r = await mem.reindexAllProjects();
+  assert.equal(r.projects, 2);
+  assert.equal(r.reindexed, 1, 'the other project\'s row is re-pinned');
+  assert.equal(r.embedded, 2, 'the open project\'s waiting row is embedded without a chat turn');
+  for (const pid of ['open-project', 'other-project']) {
+    for (const m of mem.store.listMemories(pid)) {
+      assert.equal(m.status, 'active');
+      assert.equal(m.model_pin, 'bge-small-en-v1.5');
+    }
+  }
+});
+
+test('an edit supersedes the old memory, and the last turn explains what it used', { skip: !haveModel }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-local-edit-'));
+  const mem = new MemoryLayer({
+    llm: { base_url: 'http://127.0.0.1:9/v1', api_key: '', api_key_env: 'MUSE_TEST_KEY_UNUSED' },
+    memory: { enabled: true, budget_tokens: 1200, score_cutoff: 0.2, project_id_strategy: 'manual' },
+  }, { dataDir: dir, projectId: 'edit-test' });
+  t.after(() => { mem.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const [{ id }] = await mem.ingest([{ source_event_id: 'e1', text: 'Tests run with jest.', provenance: 'tool' }]);
+  await mem.embedPending();
+  const edited = await mem.editMemory(id, 'Tests run with node --test.');
+  assert.equal(edited.ok, true);
+  assert.equal(edited.status, 'active', 'the correction is embedded straight away');
+  assert.equal(mem.store.getMemory(id).status, 'superseded');
+  assert.equal(mem.store.getMemory(edited.id).provenance, 'user');
+
+  const ctx = await mem.requestContext('how are the tests run?', { contextLimit: 100000, otherInputTokens: 0, outputReserve: 256 });
+  mem.commitPrepared(ctx);
+  const why = mem.explainTurn(mem.latestRecallTurnId());
+  assert.equal(why.ok, true);
+  assert.equal(why.question, 'how are the tests run?');
+  const rec = why.records.find(r => r.id === edited.id);
+  assert.ok(rec, JSON.stringify(why.records));
+  assert.equal(rec.text, 'Tests run with node --test.');
+  assert.ok(rec.match > 0 && rec.match <= 1);
+  assert.ok(!why.records.some(r => r.id === id), 'the superseded text is never recalled');
+});
