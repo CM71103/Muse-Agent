@@ -175,6 +175,7 @@ body[data-theme="win7"] {
   --smoke-front:#1b75bc; --splash-dot:rgb(255 255 255 / .5);
   --shader-opacity:0; --shader-veil:transparent;
   --menubar-bg:linear-gradient(180deg,#2f8ade,#1668b4);
+  --color-surface-sidebar:transparent; --sidebar:transparent; --sidebar-accent:rgb(27 117 188 / .12);
   --menubar-line:rgb(255 255 255 / .28);
   background:transparent;
 }

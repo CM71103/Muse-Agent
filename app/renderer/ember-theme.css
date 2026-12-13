@@ -486,4 +486,20 @@ body[data-theme="krishna"] #send,body[data-theme="krishna"] #btn-new,body[data-t
 body[data-theme="krishna"] #send:hover,body[data-theme="krishna"] #btn-new:hover,body[data-theme="krishna"] .btn-primary:hover {
   background:linear-gradient(160deg,#f7d99b,#e6b45e); box-shadow:0 8px 22px rgb(224 170 78 / .3);
 }
-body[data-theme="krishna"] .inputwrap:focus-within { box-shadow:0 0 0 3px color-mix(in srgb,#62d1b8 14%,transparent); }
+/* One job per colour: flute-gold is the action you can take, peacock teal
+   means done or ready, and a selected tab or item is simply a lighter navy.
+   Teal and gold both used for "selected" made every screen look busy. */
+body[data-theme="krishna"] {
+  --color-accent:#2a4166; --color-accent-fg:#ffffff; --active-bg:#2a4166; --tab-bg:#2a4166;
+  --color-brand:#efc46d; --color-rail-logo:#efc46d;
+  --color-ring:#efc46d; --ha-focus-color:#efc46d;
+  --color-muted-fg:#b4c3d6; --faint:#93a7bf;
+}
+body[data-theme="krishna"] .inputwrap:focus-within { box-shadow:0 0 0 3px rgb(239 196 109 / .16); }
+body[data-theme="krishna"] #chat-model-trigger,
+body[data-theme="krishna"] #chat-model-trigger > span:first-child { color:var(--color-foreground); }
+body[data-theme="krishna"] .chat-models-summary { color:var(--color-muted-fg); }
+body[data-theme="krishna"] #btn-save:disabled,
+body[data-theme="krishna"] .btn-primary:disabled {
+  background:#243a58; border-color:var(--color-border); color:#b4c3d6; box-shadow:none;
+}

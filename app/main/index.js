@@ -957,8 +957,15 @@ ipcMain.handle('agent:reset', async (e) => {
     // by contract — failures log, never throw).
     require('../harness/turns').resetAgent({ agent, projectDir: currentProjectDir });
   }
+  // A folder attached in General belongs to that one session (loading a
+  // General session also starts without one), so a new General session
+  // starts clean and Design asks for a folder instead of showing the last
+  // session's pages. A project keeps its own folder.
+  const clearFolder = !currentProjectId && !!currentProjectDir;
+  if (clearFolder) { await stopPreviewForProjectChange(null); currentProjectDir = null; }
   if (!agent) agent = await mkAgent({ projectDir: currentProjectDir });
   agent.projectId = currentProjectId;
+  if (clearFolder) { agent.setProjectScope(null); agent.replaceDesignContext?.(''); send('project-changed'); }
   sessionStore.save({ id: agent.sessionId, projectId: currentProjectId, title: 'New session', history: agent.history, created: agent.sessionCreated });
   return { ok: true };
 });
