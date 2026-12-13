@@ -466,3 +466,23 @@ button:disabled,[aria-disabled=true],select:disabled,input:disabled{cursor:not-a
 /* Memory rows: room inside the border, and the same left edge as the search box */
 .mem-list{display:flex;flex-direction:column;gap:8px}
 .mem-row{padding:10px 12px}
+
+/* The / menu above the chat box: commands and skills */
+#composer{position:relative}
+#slash-menu{position:absolute;left:12px;right:12px;bottom:calc(100% + 8px);z-index:40;display:flex;flex-direction:column;max-height:min(380px,55vh);background:var(--color-popover);border:1px solid var(--color-border);border-radius:var(--radius-lg);box-shadow:var(--shadow-floating);overflow:hidden}
+#slash-menu[hidden]{display:none}
+#slash-list{overflow-y:auto;padding:6px}
+.slash-group{padding:8px 10px 4px;font-size:11px;font-weight:600;color:var(--color-muted-fg)}
+.slash-item{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:var(--radius-md);cursor:pointer}
+.slash-item[aria-selected="true"]{background:var(--color-accent);color:var(--color-accent-fg)}
+.slash-item[aria-selected="true"] .slash-detail,.slash-item[aria-selected="true"] .slash-src{color:inherit;opacity:.85}
+.slash-top{display:flex;align-items:center;gap:8px;min-width:0}
+.slash-top strong{font-size:13px;font-weight:600;font-family:var(--font-mono,ui-monospace,monospace)}
+.slash-src{margin-left:auto;font-size:11px;color:var(--color-muted-fg);white-space:nowrap}
+.slash-on{font-size:11px;font-weight:600;color:var(--color-success)}
+.slash-detail{font-size:12px;line-height:1.4;color:var(--color-muted-fg);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.slash-empty{padding:12px 10px;font-size:12.5px;color:var(--color-muted-fg)}
+.slash-foot{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--color-border-soft);font-size:11.5px;color:var(--color-muted-fg)}
+.slash-foot button{margin-left:auto;min-height:28px;padding:0 10px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:transparent;color:var(--color-foreground);font-size:12px;cursor:pointer}
+.slash-foot button:hover{background:var(--color-surface-subtle)}
+.slash-foot button:focus-visible{outline:2px solid var(--color-ring);outline-offset:1px}

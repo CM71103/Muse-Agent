@@ -228,6 +228,21 @@ class Agent {
     } catch { return []; }
   }
 
+  // Skills the user turned on with /<name>. Same shape as the antislop
+  // switch: the ids live on the agent, the block is written on the next run,
+  // and a restored session reads them back from that block.
+  setSkills(ids) {
+    this._skillIds = Array.isArray(ids) ? [...new Set(ids.map(id => String(id).toLowerCase()))] : [];
+    return this._skillIds.slice();
+  }
+
+  get skillIds() {
+    if (Array.isArray(this._skillIds)) return this._skillIds.slice();
+    try {
+      return require('./skills').idsFromGuide((this.history && this.history[0] && this.history[0].content) || '');
+    } catch { return []; }
+  }
+
   _beginAbort() { this._abort = new AbortController(); return this._abort; }
 
   _endAbort() { this._abort = null; }
@@ -404,6 +419,7 @@ class Agent {
     if (!s) throw new Error(`session not found: ${sessionId}`);
     this.endSessionExtract().catch(() => {});
     this.lastMemoryTurnId = null;
+    this._skillIds = undefined;     // read back from the restored system message
     this.projectId = s.projectId || null;
     this.sessionId = s.id;
     if (this.memory) this.memory.startSession(s.id);
@@ -667,6 +683,7 @@ class Agent {
     this.lastMemoryTurnId = null;   // /good /bad grade the current session's turn only
     this._sourceEvents = [];        // fresh session, fresh extraction window
     this._lastEmbedNotice = null;   // a new session may re-warn about a bad endpoint
+    this._skillIds = undefined;     // skills belong to one session; a new one starts without
   }
 
 

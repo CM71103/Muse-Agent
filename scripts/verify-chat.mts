@@ -29,7 +29,7 @@ const messageText = [
 fs.writeFileSync(path.join(temp, 'preload.cjs'), `
 const {contextBridge}=require('electron');
 let appearance='krishna';
-const stub={hasKey:true,local:false,memory:false};
+const stub={hasKey:true,local:false,memory:false,skills:[]};
 const api={
  getAppearance:async()=>({ok:true,theme:appearance}),setAppearance:async theme=>{appearance=String(theme);return {ok:true}},
  getConfig:async()=>({llm:{base_url:'https://api.example.com/v1',model:'muse-preview',visible_models:['muse-preview']},sentinel:{mode:'auto'},memory:{enabled:false}}),
@@ -61,6 +61,19 @@ const api={
   {id:'bge-small-en-v1.5',label:'English (built in)',sizeMB:33,bundled:true,installed:true},
   {id:'multilingual-e5-small',label:'Many languages',sizeMB:118,bundled:false,installed:false}]}),
  downloadMemoryModel:async()=>({ok:true}),cancelMemoryModelDownload:async()=>({ok:true}),onMemoryModelProgress:()=>()=>{},
+ listSkills:async()=>({ok:true,active:stub.skills,skills:[
+  {id:'accessibility-audit',name:'accessibility-audit',description:'Audit a page for contrast, keyboard access, focus and labels.',source:'bundled'},
+  {id:'design-review',name:'design-review',description:'Review a design against its brief and the design rulebook.',source:'bundled'},
+  {id:'five-whys',name:'five-whys',description:'Use for the 5 Whys, or when the user wants the root cause of a failure: why did this happen, this keeps breaking, write the postmortem.',source:'bundled'},
+  {id:'frontend-design',name:'frontend-design',description:'Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one.',source:'bundled'},
+  {id:'internal-comms',name:'internal-comms',description:'Write internal communications: status reports, leadership updates, newsletters, FAQs, incident reports.',source:'bundled'},
+  {id:'pre-mortem',name:'pre-mortem',description:'Use before committing to a plan, launch or migration: what could go wrong, stress test this plan.',source:'bundled'},
+  {id:'release-notes',name:'release-notes',description:'Write release notes in the team format.',source:'user'},
+  {id:'systematic-debugging',name:'systematic-debugging',description:'Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes.',source:'bundled'},
+  {id:'senior-backend',name:'senior-backend',description:'Backend development across Node, Go, Python and Postgres.',source:'cindy'},
+  {id:'figma-implement',name:'figma-implement',description:'Turn a Figma frame into code.',source:'plugin',plugin:'figma'},
+  {id:'prd-writer',name:'prd-writer',description:'Write a product requirements document.',source:'plugin',plugin:'ecc'}]}),
+ applySkills:async(ids)=>{stub.skills=ids;return {ok:true,active:ids}},openSkillsFolder:async()=>({ok:true,dir:'C:/Users/you/.muse-agent/skills'}),
  __stub:(k,v)=>{stub[k]=v;return true},
  saveSettings:async()=>({ok:true}),selectModel:async()=>({ok:true}),fetchModels:async()=>({ok:true,models:['muse-preview','muse-reasoning']}),mcpList:async()=>[],
  agentSend:async()=>({ok:true,text:''}),
@@ -248,6 +261,27 @@ app.whenReady().then(async()=>{try{
  await js("document.body.click()");await pause(150);
  assert.equal(await js("document.querySelector('#menubar-pop').hidden"),true,'clicking away must close the menu');
  assert.equal(await js("window.muse.getAppearance().then(r=>r.theme)"),'dark','theme choice must reach the persistent store');
+ // the / menu lists commands and skills, filters as you type, and a skill turns on
+ await js("document.getElementById('transcript').innerHTML='';renderEmpty();input.value='/';input.dispatchEvent(new Event('input'));input.focus()");await pause(500);await shot('slash-menu');
+ assert.equal(await js("document.getElementById('slash-menu').hidden"),false,'typing / opens the menu');
+ assert.ok(await js("document.querySelectorAll('#slash-list .slash-item').length")>=10,'commands and skills are listed');
+ assert.equal(await js("document.body.textContent.includes('2 more from your Claude Code plugins')"),true,'plugin skills wait until you type');
+ assert.equal(await js("[...document.querySelectorAll('#slash-list strong')].some(n=>n.textContent==='/figma-implement')"),false,'no plugin skill on a bare /');
+ await js("input.value='/fig';input.dispatchEvent(new Event('input'))");await pause(400);await shot('slash-plugin');
+ assert.equal(await js("document.querySelector('#slash-list .slash-item .slash-src').textContent"),'Plugin: figma','typing finds plugin skills, labelled with their plugin');
+ await js("input.value='/pre';input.dispatchEvent(new Event('input'))");await pause(400);await shot('slash-filter');
+ assert.equal(await js("document.querySelector('#slash-list .slash-item strong').textContent"),'/pre-mortem','typing filters the list');
+ await js("input.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true}))");await pause(200);
+ assert.equal(await js("input.value"),'/pre-mortem ','Tab picks the skill');
+ await js("submit()");await pause(500);
+ assert.equal(await js("document.body.textContent.includes('skill on: pre-mortem')"),true,'sending the name turns the skill on');
+ await js("input.value='/';input.dispatchEvent(new Event('input'))");await pause(400);
+ assert.equal(await js("document.querySelector('#slash-list .slash-item strong').textContent"),'/skill off','an active skill offers the off switch first');
+ assert.equal(await js("document.querySelectorAll('#slash-list .slash-group')[0].textContent"),'Skills','skills come before the commands');
+ await js("input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");await pause(150);
+ assert.equal(await js("document.getElementById('slash-menu').hidden"),true,'Escape closes the menu');
+ await js("setTheme('krishna')");await pause(1500);await js("input.value='/';input.dispatchEvent(new Event('input'))");await pause(400);await shot('slash-menu-krishna');
+ await js("input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));input.value='';setTheme('dark')");await pause(800);
  // first run: no key, then a local server is found
  await js("window.muse.__stub('hasKey',false)");
  await js("document.getElementById('transcript').innerHTML='';renderEmpty()");await pause(700);await js("document.getElementById('mainlog').scrollTop=0");await shot('setup-no-model');

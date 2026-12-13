@@ -1090,8 +1090,12 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
   <footer>
     <div id="composer">
       <div id="attach-strip" hidden aria-label="Attached files"></div>
+      <div id="slash-menu" hidden>
+        <div id="slash-list" role="listbox" aria-label="Commands and skills"></div>
+        <div class="slash-foot"><span>Enter or Tab picks · Esc closes</span><button type="button" id="slash-open-folder">Add your own skills</button></div>
+      </div>
       <div class="inputwrap">
-        <textarea id="input" aria-label="Task for Muse" rows="2" data-i18n-placeholder="composer.placeholder" placeholder="What would you like to work on?"></textarea>
+        <textarea id="input" aria-label="Task for Muse" aria-autocomplete="list" aria-controls="slash-list" aria-expanded="false" rows="2" data-i18n-placeholder="composer.placeholder" placeholder="What would you like to work on?"></textarea>
         <div class="composer-model-control"><button type="button" id="chat-model-trigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-menu-chat" disabled><span id="chat-model-label">Choose model</span><span class="chev" aria-hidden="true">⌄</span></button><button id="box-toolbar-open" type="button" aria-haspopup="dialog" aria-controls="box-panel" aria-expanded="false">Box</button><span id="chat-model-status" role="status"></span></div>
         <button id="btn-attach" type="button" aria-label="Attach a PDF or image" title="Attach a PDF or image (text is extracted locally)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         <button id="btn-cancel-turn" aria-label="Stop the current task" style="display:none" data-i18n="composer.stop">Stop</button>

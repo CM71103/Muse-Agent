@@ -26,15 +26,27 @@ async function run(this: any, userText: string | null, opts: any = {}) {
       return anti.guide(groups);
     } catch { return ''; }
   };
+  const SKILLS_START = '# Skills in force for this session';
+  const readSkills = () => {
+    try {
+      const skills = require('./skills');
+      const ids = this._skillIds === undefined
+        ? skills.idsFromGuide((this.history && this.history[0] && this.history[0].content) || '')
+        : this._skillIds;
+      return ids.length ? skills.guide(ids, this.cwdOverride || null) : '';
+    } catch { return ''; }
+  };
   if (!this.history.length) {
     const design = this.cwdOverride ? designContext(this.cwdOverride) : null;
     const systemExtra = [opts.systemExtra || '', design?.text || ''].filter(Boolean).join('\n\n');
     const base = systemPrompt(this.cfg, systemExtra, this.cwdOverride, this.toolMap.has('spawn_agent'), this.sentinel.mode, this.hasViking, this.toolMap.has('sqlite_run_sql'), this.toolMap.has('create_dashboard'), this.toolMap.has('visual_render'), this.toolMap.has('critique'), this.toolMap.has('search_papers'), this.toolMap.has('preview_run'), this.toolMap.has('astryx_docs'), this.toolMap.has('research_brief'));
     const voiceGuide = readVoice();
     const antiGuide = readAnti();
+    const skillsGuide = readSkills();
     this._voiceGuideApplied = voiceGuide;
     this._antiGuideApplied = antiGuide;
-    const tail = [voiceGuide ? `${VOICE_START}\n${voiceGuide}` : '', antiGuide].filter(Boolean).join('\n\n');
+    this._skillsGuideApplied = skillsGuide;
+    const tail = [voiceGuide ? `${VOICE_START}\n${voiceGuide}` : '', antiGuide, skillsGuide].filter(Boolean).join('\n\n');
     this.history.push({ role: 'system', content: tail ? `${base}\n\n${tail}` : base });
   } else if (this.history[0] && this.history[0].role === 'system' && typeof this.history[0].content === 'string') {
     // A grade changes the learned style (the adaptive apply rewrites the
@@ -44,14 +56,16 @@ async function run(this: any, userText: string | null, opts: any = {}) {
     // (project instructions, permission mode) is left untouched.
     const voiceGuide = readVoice();
     const antiGuide = readAnti();
-    if (voiceGuide !== this._voiceGuideApplied || antiGuide !== this._antiGuideApplied) {
+    const skillsGuide = readSkills();
+    if (voiceGuide !== this._voiceGuideApplied || antiGuide !== this._antiGuideApplied || skillsGuide !== this._skillsGuideApplied) {
       // Everything before the voice block, and then before the antislop block:
       // both are written last, so the head is what came before them.
-      const head = this.history[0].content.split(VOICE_START)[0].split(ANTI_START)[0].replace(/\s+$/, '');
-      const tail = [voiceGuide ? `${VOICE_START}\n${voiceGuide}` : '', antiGuide].filter(Boolean).join('\n\n');
+      const head = this.history[0].content.split(VOICE_START)[0].split(ANTI_START)[0].split(SKILLS_START)[0].replace(/\s+$/, '');
+      const tail = [voiceGuide ? `${VOICE_START}\n${voiceGuide}` : '', antiGuide, skillsGuide].filter(Boolean).join('\n\n');
       this.history[0].content = tail ? `${head}\n\n${tail}` : head;
       this._voiceGuideApplied = voiceGuide;
       this._antiGuideApplied = antiGuide;
+      this._skillsGuideApplied = skillsGuide;
     }
   }
   if (userText !== null) {

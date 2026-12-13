@@ -1354,6 +1354,8 @@ async function submit(textOverride) {
     await runResearchBrief(researchCmd[1].trim());
     return true;
   }
+  // /skill off, or /<skill-name> [task]: skills for the rest of the session.
+  if (text.startsWith('/') && await handleSkillCommand(text)) return true;
   // /antislop [core|ui|copy|human|mobile|code|all|off] puts the design
   // rulebook in force for the session (or takes it off again).
   const antiCmd = /^\/antislop\b\s*(.*)$/i.exec(text);
@@ -2140,6 +2142,7 @@ function addUndoChip(checkpoint) {
   scrollDown();
 }
 input.addEventListener('keydown', (e) => {
+  if (slashKeydown(e)) return;
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && (prefs.enter || e.ctrlKey || e.metaKey)) {
     e.preventDefault();
     submit();
@@ -2150,6 +2153,8 @@ function autosize() {
   input.style.height = Math.min(input.scrollHeight, 160) + 'px';
 }
 input.addEventListener('input', autosize);
+input.addEventListener('input', () => { void updateSlashMenu(); });
+input.addEventListener('blur', () => { setTimeout(() => { if (!$('slash-menu').contains(document.activeElement)) closeSlashMenu(); }, 120); });
 
 /* ---------- sidebar sessions ---------- */
 
@@ -3895,6 +3900,195 @@ async function applyAntislopRules(spec) {
     addSysNote(`antislop rules in force: ${names.join(' + ')} - they apply to everything you produce from here on`, false, 'mem');
   } catch (e) { reportError(e); }
 }
+
+/* ---------- skills and the / menu ---------- */
+// Typing / at the start of the chat box lists the commands and every skill
+// Muse can find. Picking a skill fills /<name>; sending it turns the skill on
+// for the session, and any words after the name go to Muse as the task.
+const SLASH_COMMANDS = [
+  { cmd: 'research', label: '/research', detail: 'Write a research brief with sources. Add the topic after it.', fill: '/research ' },
+  { cmd: 'antislop', label: '/antislop', detail: 'Turn on the design rulebook: ui, copy, human, mobile, code, all or off.', fill: '/antislop ' },
+  { cmd: 'good', label: '/good', detail: 'Mark the last answer as good.', fill: '/good', send: true },
+  { cmd: 'bad', label: '/bad', detail: 'Mark the last answer as bad.', fill: '/bad', send: true },
+];
+const SKILL_SOURCE = { bundled: 'Built in', user: 'Yours', project: 'This project', claude: 'Claude Code', cindy: 'Cindy' };
+const SLASH_LIMIT = 60;
+let skillCache = null;
+let activeSkills = [];
+let slashItems = [];
+let slashIndex = 0;
+let slashNote = '';
+
+async function loadSkills(force) {
+  if (skillCache && !force) return skillCache;
+  try {
+    const res = await window.muse.listSkills();
+    skillCache = res && res.ok ? res.skills : [];
+    activeSkills = res && res.ok ? res.active || [] : [];
+  } catch { skillCache = []; }
+  return skillCache;
+}
+
+function slashQuery() {
+  const m = /^\/([\w.-]*)$/.exec(input.value);
+  return m ? m[1].toLowerCase() : null;
+}
+
+async function updateSlashMenu() {
+  const q = slashQuery();
+  if (q === null) { closeSlashMenu(); return; }
+  // Re-read when the menu opens: a project switch or a new folder may have
+  // changed what is there.
+  const skills = await loadSkills($('slash-menu').hidden);
+  if (slashQuery() !== q) return;   // the text moved on while the list loaded
+  const match = (id, name) => !q || id.includes(q) || String(name || '').toLowerCase().includes(q);
+  const items = [];
+  if (activeSkills.length && match('skill off')) items.push({ kind: 'skill', label: '/skill off', detail: `Turn off ${activeSkills.map(id => '/' + id).join(', ')}.`, fill: '/skill off', send: true });
+  // Plugin skills can run to hundreds, so they join the list once you type.
+  let pluginCount = 0;
+  let shown = 0;
+  for (const s of skills) {
+    if (s.source === 'plugin' && !q) { pluginCount++; continue; }
+    if (!match(s.id, s.name)) continue;
+    if (++shown > SLASH_LIMIT) continue;
+    items.push({ kind: 'skill', label: '/' + s.id, detail: s.description || s.name, source: s.source === 'plugin' ? `Plugin: ${s.plugin}` : (SKILL_SOURCE[s.source] || s.source), on: activeSkills.includes(s.id), fill: `/${s.id} ` });
+  }
+  slashNote = pluginCount ? `${pluginCount} more from your Claude Code plugins: type to search them.`
+    : shown > SLASH_LIMIT ? `${shown - SLASH_LIMIT} more match: keep typing to narrow the list.` : '';
+  for (const c of SLASH_COMMANDS) if (match(c.cmd)) items.push({ kind: 'command', ...c });
+  slashItems = items;
+  slashIndex = 0;
+  renderSlashMenu();
+}
+
+function renderSlashMenu() {
+  const menu = $('slash-menu'); const list = $('slash-list');
+  list.replaceChildren();
+  if (!slashItems.length) {
+    const empty = document.createElement('div'); empty.className = 'slash-empty';
+    empty.textContent = 'No command or skill starts with that.';
+    list.append(empty);
+  }
+  let lastKind = '';
+  slashItems.forEach((item, i) => {
+    if (item.kind !== lastKind) {
+      const head = document.createElement('div'); head.className = 'slash-group'; head.setAttribute('role', 'presentation');
+      head.textContent = item.kind === 'skill' ? 'Skills' : 'Commands';
+      list.append(head); lastKind = item.kind;
+    }
+    const row = document.createElement('div'); row.className = 'slash-item'; row.id = `slash-opt-${i}`;
+    row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(i === slashIndex));
+    const top = document.createElement('div'); top.className = 'slash-top';
+    const name = document.createElement('strong'); name.textContent = item.label;
+    top.append(name);
+    if (item.on) { const on = document.createElement('span'); on.className = 'slash-on'; on.textContent = 'On'; top.append(on); }
+    if (item.source) { const src = document.createElement('span'); src.className = 'slash-src'; src.textContent = item.source; top.append(src); }
+    const detail = document.createElement('span'); detail.className = 'slash-detail'; detail.textContent = item.detail;
+    row.append(top, detail);
+    row.addEventListener('mousedown', (e) => { e.preventDefault(); pickSlash(i); });
+    list.append(row);
+  });
+  if (slashNote) { const note = document.createElement('div'); note.className = 'slash-empty'; note.setAttribute('role', 'presentation'); note.textContent = slashNote; list.append(note); }
+  menu.hidden = false;
+  input.setAttribute('aria-expanded', 'true');
+  syncSlashActive();
+}
+
+function syncSlashActive() {
+  const list = $('slash-list');
+  list.querySelectorAll('.slash-item').forEach((row, i) => row.setAttribute('aria-selected', String(i === slashIndex)));
+  const active = $(`slash-opt-${slashIndex}`);
+  if (active) { input.setAttribute('aria-activedescendant', active.id); active.scrollIntoView({ block: 'nearest' }); }
+  else input.removeAttribute('aria-activedescendant');
+}
+
+function closeSlashMenu() {
+  const menu = $('slash-menu');
+  if (!menu || menu.hidden) return;
+  menu.hidden = true;
+  input.setAttribute('aria-expanded', 'false');
+  input.removeAttribute('aria-activedescendant');
+}
+
+function pickSlash(i) {
+  const item = slashItems[i];
+  if (!item) return;
+  input.value = item.fill;
+  closeSlashMenu();
+  autosize();
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+  if (item.send) void submit();
+}
+
+// Keys while the menu is open. Returns true when the key was used.
+function slashKeydown(e) {
+  const menu = $('slash-menu');
+  if (!menu || menu.hidden || e.isComposing) return false;
+  if (e.key === 'Escape') { e.preventDefault(); closeSlashMenu(); return true; }
+  if (!slashItems.length) return false;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    slashIndex = (slashIndex + (e.key === 'ArrowDown' ? 1 : -1) + slashItems.length) % slashItems.length;
+    syncSlashActive();
+    return true;
+  }
+  if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+    // Enter on a name already typed in full sends it; otherwise it picks.
+    const typed = input.value.trim().toLowerCase();
+    if (e.key === 'Enter' && slashItems.some(item => item.label === typed && (item.kind === 'skill' || item.send))) { closeSlashMenu(); return false; }
+    e.preventDefault();
+    pickSlash(slashIndex);
+    return true;
+  }
+  return false;
+}
+
+async function handleSkillCommand(text) {
+  const off = /^\/skills?(?:\s+(off|none))?\s*$/i.exec(text);
+  if (off) {
+    if (!off[1]) { input.value = '/'; autosize(); input.focus(); await updateSlashMenu(); return true; }
+    input.value = ''; autosize();
+    await setSkillsOn([], 'skills off: the next answer follows no skill');
+    return true;
+  }
+  const m = /^\/([a-z0-9][\w.-]*)(?:\s+([\s\S]*))?$/i.exec(text);
+  if (!m) return false;
+  const id = m[1].toLowerCase();
+  if (['research', 'antislop', 'good', 'bad'].includes(id)) return false;
+  const skills = await loadSkills(true);
+  const skill = skills.find(s => s.id === id);
+  if (!skill) return false;   // not a skill: an ordinary message that starts with /
+  input.value = ''; autosize();
+  if (!activeSkills.includes(id)) {
+    const ok = await setSkillsOn([...activeSkills, id], `skill on: ${skill.name}. Muse follows it for the rest of this session; /skill off stops it.`);
+    if (!ok) return true;
+  } else if (!m[2]) {
+    addSysNote(`${skill.name} is already on for this session.`, false, 'mem');
+  }
+  const task = (m[2] || '').trim();
+  if (task) await submit(task);
+  return true;
+}
+
+async function setSkillsOn(ids, note) {
+  if (busy || loadingSession) { addSysNote('Finish the current task before changing skills.', true); return false; }
+  try {
+    const res = await window.muse.applySkills(ids);
+    if (!res || !res.ok) { addSysNote(`could not change skills: ${String(res && res.error || 'unknown error')}`, true); return false; }
+    activeSkills = res.active || [];
+    addSysNote(note, false, 'mem');
+    return true;
+  } catch (e) { reportError(e); return false; }
+}
+
+$('slash-open-folder')?.addEventListener('click', async () => {
+  closeSlashMenu();
+  const res = await window.muse.openSkillsFolder();
+  if (!res || !res.ok) { addSysNote(`could not open the skills folder: ${String(res && res.error || 'unknown error')}`, true); return; }
+  skillCache = null;
+  addSysNote(`Put each skill in its own folder with a SKILL.md inside, in ${res.dir}. Type / to see it.`, false, 'mem');
+});
 
 /* ---------- research orchestrator (/research <topic>) ---------- */
 const RESEARCH_STAGE_TEXT = {

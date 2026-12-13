@@ -198,6 +198,23 @@ The scan runs in a worker thread, so the window never freezes, and the rail show
 
 **Learn my style** in the sidebar (also in the command palette) re-reads every local chat, finds the accepted answers and rewrites the guide. **Your rules**, under the button, lists every rule and where it came from. Remove one you disagree with and it stays removed the next time Muse learns your style; **Bring back** restores them. The analysis is local and the guide stores style metrics and rules only: never quotes, topics or conversation content.
 
+### Skills
+
+Type **/** at the start of the chat box to see every skill and command. Keep typing to filter, use the arrow keys, and press Enter or Tab to pick one. Send `/<skill-name>` to turn that skill on for the rest of the session, or put the task straight after it: `/pre-mortem our move to the new billing provider`. `/skill off` turns skills off again. A session you reopen keeps its skills; a new session starts without any.
+
+A skill is a folder with a `SKILL.md` inside, the same layout Claude Code uses. Muse finds skills in:
+
+- the open project: `.claude/skills/` and `skills/`
+- your own folder, `~/.muse-agent/skills/` (**Add your own skills** in the / menu opens it)
+- your Claude Code skills in `~/.claude/skills/`
+- skills you added in Cindy (`~/.claude-cindy-*/skills/`)
+- the skills built into the app
+- the skills of every Claude Code plugin you have enabled. There can be hundreds, so they join the / list once you start typing a name.
+
+When two skills share a name, the first place in that list wins. Muse reads them where they are, so a skill you add or update in Claude Code or Cindy shows up within a minute. Cindy's own system skills and the skills synced from a Claude account are left out, because they drive tools only those apps have. Muse loads a skill's `SKILL.md` and the Markdown files beside it, never its scripts. Skills that need a program only Claude Code has (a CLI, a server) still show up, but that part will not run here.
+
+Built in: `five-whys`, `pre-mortem`, `systematic-debugging`, `frontend-design`, `internal-comms`, plus the Design Studio's `design-review` and `accessibility-audit`. They come from [Claude Code Templates](https://aitmpl.com), [obra/superpowers](https://github.com/obra/superpowers) and [anthropics/skills](https://github.com/anthropics/skills) under MIT and Apache 2.0; `app/skills/NOTICE.md` lists each source and licence.
+
 ### Answer feedback
 
 Grading an answer with 👍 or 👎 (or `/good` and `/bad`) writes an explicit marker to `~/.muse-agent/feedback.jsonl`: liked or disliked, plus the objective traits of that answer. Three liked short answers and two disliked hedged ones produce *keep answers tight* and *answer directly*. The rules join the style guide in the live session, so the next answer already matches.

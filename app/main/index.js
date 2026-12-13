@@ -1833,6 +1833,39 @@ ipcMain.handle('antislop:apply', async (e, groups) => {
   return { ok: true, groups: chosen, chars: guide.length, skills: anti.listSkills() };
 });
 
+// Skills: folders with a SKILL.md. /<name> turns one on for the session.
+ipcMain.handle('skills:list', async (e) => {
+  requireTrusted(e);
+  try {
+    const skills = require('../harness/skills').listSkills(currentProjectDir)
+      .map(({ id, name, description, source, plugin }) => ({ id, name, description, source, plugin }));
+    return { ok: true, skills, active: agent ? agent.skillIds : [] };
+  } catch (err) { return { ok: false, error: String(err && err.message || err), skills: [], active: [] }; }
+});
+// Read the skill folders once in the background, so the first / is instant.
+app.whenReady().then(() => setTimeout(() => { try { require('../harness/skills').listSkills(currentProjectDir); } catch {} }, 8000));
+ipcMain.handle('skills:apply', async (e, ids) => {
+  requireTrusted(e);
+  if (agentBusy) return { ok: false, error: 'Finish the current task before changing skills.' };
+  const skills = require('../harness/skills');
+  const wanted = Array.isArray(ids) ? ids.map(String).slice(0, 12) : [];
+  const found = skills.resolve(wanted, currentProjectDir);
+  const missing = wanted.filter(id => !found.some(s => s.id === id.toLowerCase()));
+  if (missing.length) return { ok: false, error: `No skill called ${missing.map(id => '/' + id).join(', ')}` };
+  if (!agent) agent = await mkAgent({ projectDir: currentProjectDir });
+  const active = agent.setSkills(found.map(s => s.id));
+  await agent.persist();
+  return { ok: true, active, chars: skills.guide(active, currentProjectDir).length };
+});
+ipcMain.handle('skills:open-folder', async (e) => {
+  requireTrusted(e);
+  try {
+    const dir = require('../harness/skills').userSkillsDir();
+    const err = await shell.openPath(dir);
+    return err ? { ok: false, error: err } : { ok: true, dir };
+  } catch (err) { return { ok: false, error: String(err && err.message || err) }; }
+});
+
 ipcMain.handle('research:status', async (e) => {
   requireTrusted(e);
   const cfg = secureConfig();
