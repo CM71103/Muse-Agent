@@ -29,6 +29,24 @@ process.on('unhandledRejection', (e) => {
 // window + native menus minimal, agent runs in-process (renderer drives it over preload).
 
 const { app, BrowserWindow, WebContentsView, Menu, dialog, shell, safeStorage, Tray, nativeImage, Notification, powerMonitor, protocol, net, session, clipboard, ipcMain } = require('electron');
+
+// One Muse per profile. Closing the window only hides it to the tray, so a
+// second launch from the Start menu or desktop would otherwise start a fresh
+// copy next to the hidden one: two agents on one memory store, which then
+// turns memory off to stay consistent. A second launch instead hands over to
+// the running copy, which brings its window back, and exits.
+// The lock file lives in the profile folder, which a first launch has not made yet.
+try { require('fs').mkdirSync(app.getPath('userData'), { recursive: true }); } catch {}
+if (!app.requestSingleInstanceLock()) {
+  // process.exit stops right here, before anything below opens the memory store.
+  app.exit(0);
+  process.exit(0);
+}
+app.on('second-instance', () => {
+  if (!app.isReady()) return;
+  if (!mainWindow || mainWindow.isDestroyed()) { createWindow(); return; }
+  showMainWindow();
+});
 const path = require('path');
 const { pathToFileURL } = require('node:url');
 const fs = require('fs');
