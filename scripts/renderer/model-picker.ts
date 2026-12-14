@@ -153,6 +153,8 @@ function create(hooks: Hooks) {
     sync(cfg: ModelConfig) {current = cfg.model || '';saved = visible(cfg);ready = true;renderChat();},
     load(cfg: ModelConfig) {draft = visible(cfg);available = unique([...(endpoint === (cfg.base_url || '') ? available : []),...draft,cfg.model || '']);endpoint = cfg.base_url || '';close();renderSummary();},
     available(ids: string[]) {available = unique(ids);renderRows('settings');},
+    // A fresh endpoint has no chat list yet; start it with the suggested models.
+    suggest(ids: string[]) {if (!draft.length) {draft = unique(ids);renderSummary();}},
     changedEndpoint(base: string) {if (base.trim() !== endpoint.trim()) {available = [];draft = [];renderSummary();close();}},
     setLocked(value: boolean) {locked = value;button('btn-model-options').disabled = value;if(value)close();},
     busyChanged() {renderChat();if(hooks.busy())close();},

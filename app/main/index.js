@@ -1171,6 +1171,10 @@ ipcMain.handle('visual:page-forget', (e, id) => {
   return require('../harness/visual-tools.ts').forgetPage(String(id || '')) ? { ok: true } : { ok: false, error: 'not found' };
 });
 // ---- first-run setup: local model servers and the setup card ----
+ipcMain.handle('providers:free', (e) => {
+  requireTrusted(e);
+  return require('../harness/free-providers').publicList();
+});
 ipcMain.handle('local-models:detect', async (e) => {
   requireTrusted(e);
   return await require('./local-models').detectLocalModels();
@@ -2061,6 +2065,13 @@ ipcMain.handle('settings:fetchModels', async (e, { base_url, api_key } = {}) => 
       expectedOrigin: savedOrigin || here,
       keyIsExplicit: !!api_key,
     });
+    // A free service lists far more than it serves free, or than can chat:
+    // keep what works and suggest a model so a new user can start right away.
+    const free = require('../harness/free-providers').providerFor(url);
+    if (free) {
+      const { models, preferred } = require('../harness/free-providers').pickModels(free, ids);
+      return { ok: true, models, preferred, provider: free.label, origin_changed: !!originChanged && !api_key ? true : undefined };
+    }
     return { ok: true, models: ids, origin_changed: !!originChanged && !api_key ? true : undefined };
   } catch (err) {
     return { ok: false, error: String(err && err.message || err) };

@@ -87,6 +87,7 @@ contextBridge.exposeInMainWorld('muse', {
   voiceRemoveRule: (text) => ipcRenderer.invoke('voice:remove-rule', text),
   voiceRestoreRules: () => ipcRenderer.invoke('voice:restore-rules'),
   detectLocalModels: () => ipcRenderer.invoke('local-models:detect'),
+  freeProviders: () => ipcRenderer.invoke('providers:free'),
   setupState: () => ipcRenderer.invoke('setup:state'),
   setupDismiss: () => ipcRenderer.invoke('setup:dismiss'),
   reset: () => ipcRenderer.invoke('agent:reset'),

@@ -52,6 +52,8 @@ Muse has no account of its own and ships no key. You bring a provider key: OpenA
 
 **No key at all?** If Ollama, LM Studio or a llama.cpp server is running on your computer, the **Get set up** card on the start screen finds it and lists its chat models. Pick one and press **Use this model**: nothing leaves your computer and nothing costs money. The same card walks you through **Learn my style** and choosing a folder, then disappears.
 
+**Free online models.** With no local server running, the same card offers free tiers from Google Gemini, Groq, OpenRouter (its free models), Cerebras, Mistral and NVIDIA; **Settings → Connection** shows them as **Start free with** buttons. Pick one, press **Get a free key** to sign up on its site, and paste the key in Settings. Muse lists that service's models, keeps the ones that can chat (on OpenRouter only the free ones) and picks one to start with. The key is yours and is only sent to the service it was saved for. Free tiers have daily limits and may use prompts to train models, so keep private work on a local model.
+
 **Settings → Connection**: base URL, API key, model. Press **Fetch models**, pick the ones you want in the chat picker, tick **In chat**, then **Save connection**.
 
 ![Searchable model library, with a separate checkbox for each model's chat visibility](docs/images/model-library.png)

@@ -39,7 +39,7 @@ const api={
   {id:'s3',title:'affectUI clean revamp',created:'2025-12-20T09:00:00Z',updatedAt:Date.now()-3*86400000,turns:22},
   {id:'s4',title:'Old idea about the dashboard',created:'2025-09-01T09:00:00Z',updatedAt:Date.now()-90*86400000,turns:5}],memoryStatus:async()=>stub.memory?{enabled:true,ready:true,project_id:'p1',health:{}}:{enabled:false},
  getSettings:async()=>({base_url:'https://api.example.com/v1',model:'muse-preview',visible_models:['muse-preview'],embed_key_set:false,has_key:stub.hasKey}),
- setupState:async()=>({dismissed:false}),setupDismiss:async()=>({ok:true}),
+ setupState:async()=>({dismissed:false}),freeProviders:async()=>[{id:'gemini',label:'Google Gemini',base_url:'https://generativelanguage.googleapis.com/v1beta/openai',key_url:'https://aistudio.google.com/apikey',note:'Generous free tier, no card needed.'},{id:'groq',label:'Groq',base_url:'https://api.groq.com/openai/v1',key_url:'https://console.groq.com/keys',note:'Very fast open models, about 1,000 requests a day free.'}],setupDismiss:async()=>({ok:true}),
  detectLocalModels:async()=>stub.local?[{id:'ollama',label:'Ollama',base_url:'http://127.0.0.1:11434/v1',models:['qwen3:8b','llama3.2:3b','gemma3:4b']}]:[],
  voiceRules:async()=>({ok:true,removed:1,rules:[
   {source:'chats',text:'You write short questions (median 14 words) and rarely use greetings; answer straight away.'},
@@ -286,6 +286,7 @@ app.whenReady().then(async()=>{try{
  await js("window.muse.__stub('hasKey',false)");
  await js("document.getElementById('transcript').innerHTML='';renderEmpty()");await pause(700);await js("document.getElementById('mainlog').scrollTop=0");await shot('setup-no-model');
  assert.equal(await js("!!document.querySelector('.setup-card:not([hidden]) .setup-step')"),true,'the setup card shows for a new user');
+ assert.equal(await js("document.querySelectorAll('#setup-free option').length"),2,'free online services are offered without a local server');
  await js("window.muse.__stub('local',true)");
  await js("document.getElementById('transcript').innerHTML='';renderEmpty()");await pause(700);await js("document.getElementById('mainlog').scrollTop=0");await shot('setup-local-model');
  assert.equal(await js("document.querySelectorAll('#setup-model option').length"),3,'local models are offered');

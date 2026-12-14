@@ -1222,6 +1222,11 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
           <div class="settings-section-heading"><div><h3 data-i18n="settings.connectTitle">Connect your model</h3><p class="sub" data-i18n="settings.connectSub">Use any OpenAI-compatible endpoint.</p></div><span id="connection-state" role="status">Current connection</span></div>
           <div class="settings-card">
           <div class="settings-card-heading"><span class="settings-card-icon" aria-hidden="true">↗</span><div><h4>Model connection</h4><p>Where Muse thinks with you.</p></div></div>
+          <div class="field free-providers" id="free-providers" hidden>
+            <span class="free-label" id="free-label">Start free with</span>
+            <div class="free-chips" id="free-chips" role="group" aria-labelledby="free-label"></div>
+            <p class="hint" id="free-hint" aria-live="polite"></p>
+          </div>
           <div class="field">
             <label for="f-base" data-i18n="settings.baseUrl">Base URL</label>
             <input id="f-base" data-i18n-placeholder="settings.baseUrlPlaceholder" placeholder="https://api.example.com/v1" spellcheck="false">

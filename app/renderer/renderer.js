@@ -189,8 +189,22 @@ async function fillSetupCard(setup) {
         refill();
       }, true));
     } else {
-      r.p.textContent = 'Add an API key from any OpenAI-compatible provider, or start Ollama or LM Studio to run a model on this computer for free.';
-      r.actions.append(button('Add a key', async () => { await openSettings(); }, true), button('Check again', async () => refill()));
+      const free = api.freeProviders ? await api.freeProviders().catch(() => []) : [];
+      if (!setup.isConnected) return;
+      if (free.length) {
+        r.p.textContent = 'Start free with an online service: get a free key from its site, then paste it in Settings. Or start Ollama or LM Studio to run a model on this computer.';
+        const label = document.createElement('label'); label.className = 'sr-only'; label.htmlFor = 'setup-free'; label.textContent = 'Free online service';
+        const pick = document.createElement('select'); pick.id = 'setup-free'; pick.className = 'setup-select';
+        for (const p of free) { const o = document.createElement('option'); o.value = p.id; o.textContent = p.label; pick.append(o); }
+        const chosen = () => free.find(p => p.id === pick.value) || free[0];
+        r.actions.append(label, pick,
+          button('Get a free key', async () => { window.open(chosen().key_url, '_blank', 'noopener'); }),
+          button('Paste my key', async () => { await openSettings(); chooseFreeProvider(chosen()); }, true),
+          button('Check again', async () => refill()));
+      } else {
+        r.p.textContent = 'Add an API key from any OpenAI-compatible provider, or start Ollama or LM Studio to run a model on this computer for free.';
+        r.actions.append(button('Add a key', async () => { await openSettings(); }, true), button('Check again', async () => refill()));
+      }
     }
   }
 
@@ -2385,6 +2399,54 @@ const modelUI = window.MuseModelPicker.create({
 $('f-base').addEventListener('input', () => { modelUI.changedEndpoint($('f-base').value); settingsUI?.changed(); });
 let modelFetchVersion = 0;
 
+// Free online services. Muse ships no keys: a chip fills the endpoint and
+// links to the page where the user gets their own key.
+let freeProviderList = [];
+function freeProviderFor(base) {
+  const b = String(base || '').trim().replace(/\/+$/, '').toLowerCase();
+  return freeProviderList.find(p => p.base_url.toLowerCase() === b) || null;
+}
+function renderFreeHint() {
+  const hint = $('free-hint'); if (!hint) return;
+  const p = freeProviderFor($('f-base').value);
+  for (const chip of document.querySelectorAll('.free-chip')) chip.setAttribute('aria-pressed', String(!!p && chip.dataset.id === p.id));
+  hint.replaceChildren();
+  if (!p) return;
+  const link = document.createElement('a'); link.href = p.key_url; link.target = '_blank'; link.rel = 'noopener';
+  link.textContent = `Get your free ${p.label} key`;
+  hint.append(`${p.note} `, link, ', then paste it below. Muse picks a model once the key is in.');
+}
+function chooseFreeProvider(p) {
+  if (!p || !settingsOpen) return;
+  $('f-base').value = p.base_url;
+  $('model-list').value = '';
+  $('f-key').value = '';   // a key for another service never travels to this one
+  $('chat-key-hint').textContent = `Paste your ${p.label} key. It is stored securely on this device; a key saved for another service is never sent here.`;
+  $('f-base').dispatchEvent(new Event('input', { bubbles: true }));
+  $('model-list').dispatchEvent(new Event('input', { bubbles: true }));
+  renderFreeHint();
+  $('f-key').focus();
+}
+async function loadFreeProviders() {
+  const box = $('free-providers');
+  if (!box || !window.muse?.freeProviders) return;
+  try { freeProviderList = await window.muse.freeProviders(); } catch { freeProviderList = []; }
+  const chips = $('free-chips');
+  chips.replaceChildren(...freeProviderList.map(p => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'free-chip';
+    b.dataset.id = p.id; b.textContent = p.label; b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', () => chooseFreeProvider(p));
+    return b;
+  }));
+  box.hidden = !freeProviderList.length;
+  renderFreeHint();
+}
+$('f-base').addEventListener('input', renderFreeHint);
+// A pasted key for a free service is enough to list its models right away.
+$('f-key').addEventListener('paste', () => setTimeout(() => {
+  if (freeProviderFor($('f-base').value) && $('f-key').value.trim() && !$('btn-fetch').disabled) $('btn-fetch').click();
+}, 0));
+
 async function openSettings(tab) {
   if (settingsOpen) { if (tab) showSettingsTab(tab); return; }
   if (switchingModel) return;
@@ -2419,6 +2481,7 @@ async function openSettings(tab) {
     ? 'A key is saved in the OS credential store. Type to replace it; leave empty to keep it.'
     : 'Stored in the OS credential store, never in plain config. Empty = use the chat API key.';
   $('f-base').focus();
+  await loadFreeProviders();
   // research keys: show presence only, never the value
   await refreshResearchSettings();
   modelUI.load(s); modelUI.setLocked(false); settingsUI?.loaded(s);
@@ -2487,6 +2550,18 @@ $('btn-fetch').addEventListener('click', async () => {
     return;
   }
   modelUI.available(res.models);
+  if (res.preferred) {
+    const current = $('model-list').value.trim();
+    if (!current || !res.models.includes(current)) {
+      $('model-list').value = res.preferred;
+      $('model-list').dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    modelUI.suggest?.([res.preferred, ...res.models.slice(0, 5)]);
+    $('models-status').textContent = res.models.length
+      ? `${res.models.length} ${res.provider} models you can use. Muse picked ${res.preferred}; press Save connection to start.`
+      : `${res.provider} returned no free chat models for this key.`;
+    return;
+  }
   $('models-status').textContent = res.models.length
     ? `${res.models.length} models found. Browse the library to choose your chat models.`
     : 'The endpoint returned no models. You can enter a model ID manually.';

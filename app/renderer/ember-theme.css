@@ -313,8 +313,10 @@ footer { padding:10px 24px 17px; }
 #settings .settings-actions button { font-size:11px; min-height:38px; white-space:nowrap; padding:9px 14px; border-radius:9px; }
 #settings[aria-busy=true] #btn-save::before { content:''; display:inline-block; width:10px; height:10px; margin-right:8px; border:1px solid currentColor; border-right-color:transparent; border-radius:50%; animation:settings-spin .8s linear infinite; }
 #panel-workspace > .pref { padding:15px; margin:12px 0; border:1px solid var(--color-border); border-radius:12px; background:var(--color-surface-subtle); align-items:stretch; }
-#panel-workspace #theme-picker { display:flex; gap:10px; }
-#panel-workspace #theme-picker button { flex:1; min-height:55px; justify-content:center; border-radius:10px; }
+/* Eight appearances: an even grid that wraps at any width, in every theme. */
+#panel-workspace #theme-picker { display:grid; grid-template-columns:repeat(auto-fill,minmax(128px,1fr)); gap:10px; min-width:0; }
+#panel-workspace #theme-picker button { min-width:0; min-height:55px; justify-content:center; border-radius:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#panel-workspace #theme-picker button span { flex:none; }
 #panel-workspace > label.pref { justify-content:space-between; flex-direction:row-reverse; font-size:12px; cursor:pointer; }
 #panel-workspace > label.pref input { appearance:none; flex-shrink:0; width:34px; height:20px; border-radius:20px; background:var(--color-secondary); border:1px solid var(--color-border); position:relative; cursor:pointer; }
 #panel-workspace > label.pref input::after { content:''; position:absolute; width:12px; height:12px; border-radius:50%; left:3px; top:3px; background:var(--color-muted-fg); transition:transform .15s; }

@@ -319,7 +319,7 @@ body[data-theme^="instrument"] :is(button,input,textarea,select,[tabindex]):focu
 }
 
 /* settings: the palette row wraps instead of clipping at the panel edge */
-body[data-theme^="instrument"] #panel-workspace #theme-picker{flex-wrap:wrap}
+
 
 @media (max-width:760px){
   body[data-theme^="instrument"] #empty{padding:var(--ins-empty-pad) 12px 1vh}

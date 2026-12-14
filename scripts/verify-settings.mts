@@ -12,7 +12,7 @@ fs.mkdirSync(output, { recursive: true });
 fs.writeFileSync(path.join(temp, 'preload.cjs'), `
 const {contextBridge}=require('electron');
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-let current={base_url:'https://api.example.com/v1',model:'muse-preview',visible_models:['muse-preview']};
+let current={base_url:'https://api.example.com/v1',model:'muse-preview',visible_models:['muse-preview'],embed_base_url:'https://api.example.com/v1',embed_model:'example-embed'};
 let boxState={state:'disconnected',tools:0},boxListener=()=>{};
 let researchState={key_set:false,openalex_key_set:false,openalex_mailto:''},researchCalls=[];
 const api={getConfig:async()=>({llm:{...current},sentinel:{mode:'auto'},memory:{enabled:false}}),
@@ -20,7 +20,7 @@ getProjectScope:async()=>({ok:true,project:null}),listProjects:async()=>[],listS
 getSettings:async()=>({...current,embed_key_set:true,has_key:true}),
 saveSettings:async patch=>{await pause(650);current={...current,...patch};return {ok:true,model:patch.model}},
 selectModel:async model=>{if(!current.visible_models.includes(model))return {ok:false,error:'Not selected'};current.model=model;return {ok:true,...current}},
-fetchModels:async()=>{await pause(300);return {ok:true,models:['muse-preview','muse-reasoning']}},mcpList:async()=>[],
+fetchModels:async o=>{await pause(300);if(/groq/.test(o&&o.base_url||''))return {ok:true,models:['openai/gpt-oss-120b','llama-3.3-70b-versatile'],preferred:'openai/gpt-oss-120b',provider:'Groq'};return {ok:true,models:['muse-preview','muse-reasoning']}},freeProviders:async()=>[{id:'gemini',label:'Google Gemini',base_url:'https://generativelanguage.googleapis.com/v1beta/openai',key_url:'https://aistudio.google.com/apikey',note:'Generous free tier, no card needed.'},{id:'groq',label:'Groq',base_url:'https://api.groq.com/openai/v1',key_url:'https://console.groq.com/keys',note:'Very fast open models, about 1,000 requests a day free.'}],mcpList:async()=>[],
 boxStatus:async()=>boxState,onBoxStatus:cb=>{boxListener=cb;return()=>{}},
 boxConnect:async()=>{boxState={state:'authorizing',tools:0};boxListener(boxState);await pause(350);boxState={state:'connected',tools:3};boxListener(boxState);return {ok:true,...boxState}},
 boxDisconnect:async()=>{boxState={state:'disconnected',tools:0};boxListener(boxState);return {ok:true}},boxOpenDesktop:async()=>({ok:true}),boxCancel:async()=>({ok:true}),
@@ -41,7 +41,7 @@ app.whenReady().then(async()=>{try{
  win=new BrowserWindow({width:1280,height:820,useContentSize:true,show:false,webPreferences:{offscreen:true,preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
  win.webContents.on('console-message',event=>{if(event.level==='error')errors.push(event.message)});
  win.webContents.on('did-fail-load',(_e,code,description)=>errors.push(description));
- const js=code=>win.webContents.executeJavaScript(code);
+ const js=code=>win.webContents.executeJavaScript(code).catch(()=>{throw Error("page step failed: "+code.slice(0,140))});
  await win.loadFile(path.join(root,'app/renderer/index.html'));win.webContents.startPainting();
  await js("document.getElementById('splash')?.remove();openSettings()");await pause(450);
  const shot=async name=>{await pause(200);fs.writeFileSync(path.join(output,name+'.png'),(await win.webContents.capturePage()).toPNG())};
@@ -55,12 +55,22 @@ app.whenReady().then(async()=>{try{
   assert.equal(await js("document.getElementById('chat-models-summary').textContent"),'2 models visible in chat');await shot('model-library');
   await js("document.getElementById('model-list').value='muse-reasoning';document.getElementById('model-list').dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('btn-save').click()");
   assert.equal(await js("document.getElementById('btn-save').disabled"),true);
-  assert.equal(await js("document.getElementById('btn-cancel').disabled"),true);
+  assert.equal(await js("document.getElementById('settings-close').disabled"),true);
   await shot('saving');await pause(700);
   assert.equal(await js('settingsOpen'),true,'Save confirmation should remain visible');
   assert.equal(await js("document.getElementById('btn-save').textContent"),'Saved');
   assert.equal(await js("document.getElementById('f-key').value"),'');
   await shot('saved');
+  // free online services: a chip fills the endpoint, a pasted key picks a model
+  assert.equal(await js("document.querySelectorAll('#free-chips .free-chip').length"),2,'free services are offered');
+  await js("document.querySelector('.free-chip[data-id=groq]').click()");await pause(150);
+  assert.equal(await js("document.getElementById('f-base').value"),'https://api.groq.com/openai/v1');
+  assert.equal(await js("document.getElementById('f-key').value"),'','no other key is carried over');
+  assert.match(await js("document.getElementById('free-hint').textContent"),/Get your free Groq key/);
+  await js("const k=document.getElementById('f-key');k.value='example-key';k.dispatchEvent(new Event('input',{bubbles:true}));k.dispatchEvent(new Event('paste',{bubbles:true}))");await pause(700);
+  assert.equal(await js("document.getElementById('model-list').value"),'openai/gpt-oss-120b','the suggested model is filled in');
+  assert.match(await js("document.getElementById('models-status').textContent"),/Muse picked openai.gpt-oss-120b/);
+  await js("document.getElementById('free-providers').scrollIntoView({block:'start'})");await shot('free-provider');
   await js("closeSettings();document.getElementById('chat-model-trigger').click()");await shot('chat-models');
   assert.equal(await js("document.querySelectorAll('#model-results-chat .model-picker-row').length"),2);
   await js("document.querySelector('#model-results-chat .model-picker-select').click()");await pause(100);
@@ -75,6 +85,12 @@ app.whenReady().then(async()=>{try{
  assert.equal(await js("document.getElementById('research-s2-key').value"),'','the key never stays in the field');
  assert.match(await js("document.getElementById('research-key-state').textContent"),/saved securely/i,'key presence is reported');
  await shot('workspace');
+ // every appearance button stays inside the panel, in Shiva and at narrow widths
+ await js("setTheme('shiva');document.getElementById('theme-picker').scrollIntoView({block:'center'})");await pause(1500);await shot('workspace-shiva');
+ assert.equal(await js("(()=>{const p=document.getElementById('theme-picker').getBoundingClientRect();return [...document.querySelectorAll('#theme-picker button')].every(b=>{const r=b.getBoundingClientRect();return r.left>=p.left-1&&r.right<=p.right+1})&&document.getElementById('theme-picker').scrollWidth<=document.getElementById('theme-picker').clientWidth+1})()"),true,'Appearance buttons fit in Shiva');
+ win.setContentSize(760,600);await pause(400);await js("document.getElementById('theme-picker').scrollIntoView({block:'center'})");await shot('workspace-shiva-compact');
+ assert.equal(await js("(()=>{const p=document.getElementById('theme-picker').getBoundingClientRect();return [...document.querySelectorAll('#theme-picker button')].every(b=>{const r=b.getBoundingClientRect();return r.left>=p.left-1&&r.right<=p.right+1})&&document.getElementById('theme-picker').scrollWidth<=document.getElementById('theme-picker').clientWidth+1})()"),true,'Appearance buttons fit in a compact window');
+ win.setContentSize(1280,820);await js("setTheme('instrument')");await pause(1200);
   assert.equal(await js("document.getElementById('btn-save').hidden"),true,'Workspace applies immediately');
   await js("document.getElementById('tab-mcp').click()");await shot('box-settings');
   await js("document.getElementById('box-settings-connect').click()");await pause(450);
@@ -104,10 +120,12 @@ app.whenReady().then(async()=>{try{
  }
  assert.deepEqual(errors,[],'Renderer console/load errors');console.log('PASS: native Settings preview '+output);win.destroy();app.exit(0);
 }catch(error){console.error(error);if(win)win.destroy();app.exit(1)}});
-setTimeout(()=>app.exit(1),25000).unref();
+setTimeout(()=>{console.error("verify timed out; errors:",errors);app.exit(1)},75000).unref();
 `);
 try {
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
-  const result = spawnSync(require('electron'), [path.join(temp, 'verify.cjs')], { cwd: root, env, stdio: 'inherit', timeout: 30000, windowsHide: true });
-  if (result.error || result.status !== 0) throw result.error || new Error('Settings verification failed');
+  // MUSE_VERIFY_ELECTRON_ARGS adds Chromium switches (e.g. --no-sandbox) on hosts that need them.
+  const extra = String(process.env.MUSE_VERIFY_ELECTRON_ARGS || '').split(/\s+/).filter(Boolean);
+  const result = spawnSync(require('electron'), [...extra, path.join(temp, 'verify.cjs')], { cwd: root, env, stdio: 'inherit', timeout: 90000, windowsHide: true });
+  if (result.error || result.status !== 0) throw result.error || new Error(`Settings verification failed (exit ${result.status})`);
 } finally { fs.rmSync(temp, { recursive: true, force: true }); }
