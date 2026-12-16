@@ -322,11 +322,30 @@ app.whenReady().then(async()=>{try{
  await js("window.muse.__stub('memory',true)");
  await js("openMemory()");await pause(700);await shot('memory-panel');
  assert.equal(await js("!!document.querySelector('.mem-why')"),true,'the last answer shows which memories it used');
+ assert.equal(await js("document.getElementById('mem-drawer').getBoundingClientRect().top>=38"),true,'the drawer opens below the menu bar');
+ assert.equal(await js("document.querySelector('.mem-advanced').getBoundingClientRect().top>document.querySelector('.mem-list').getBoundingClientRect().top"),true,'health and tools come after the memories');
+ await js("setTheme('shiva');const a=document.querySelector('.mem-advanced');a.open=true;a.scrollIntoView({block:'end'})");await pause(600);await shot('memory-health-shiva');
+ assert.notEqual(await js("getComputedStyle(document.getElementById('mem-drawer')).backgroundColor"),'rgb(255, 255, 255)','the drawer follows the dark theme');
+ await js("setTheme('dark')");await pause(300);
  await js("closeMemory&&closeMemory()");await pause(200);
  await js("openSettings()");await pause(800);
  await js("document.getElementById('connection-advanced').open=true;document.getElementById('memory-models')?.scrollIntoView({block:'center'})");await pause(300);await shot('memory-language');
  assert.equal(await js("document.querySelectorAll('#memory-models .memory-model').length"),2,'both memory models are listed');
  await js("closeSettings()");await pause(200);
+ // every appearance: the chat, the memory drawer, Settings and the / menu
+ if(process.env.MUSE_VERIFY_THEMES){
+  for(const th of ['instrument','instrument-night','light','dark','krishna','win7','retro','shiva']){
+   await js("setTheme('"+th+"');document.getElementById('transcript').innerHTML='';{const B=String.fromCharCode(96),N=String.fromCharCode(10);addMsg('user','How do I build a release?');addMsg('assistant',['Raise the version first, then run the release script.','','1. Edit **package.json**.','2. Run '+B+'npm run release'+B+'.','',B+B+B+'bash','npm run release',B+B+B].join(N))};setWorkbenchCollapsed(false)");await pause(1200);await shot('t-'+th+'-chat');
+   await js("openMemory()");await pause(700);await shot('t-'+th+'-memory');
+   await js("closeMemory&&closeMemory()");await pause(200);
+   await js("openSettings('you')");await pause(600);await shot('t-'+th+'-you');
+   await js("showSettingsTab('connection')");await pause(300);await shot('t-'+th+'-connection');
+   await js("closeSettings()");await pause(200);
+   await js("input.value='/';input.dispatchEvent(new Event('input'));input.focus()");await pause(400);await shot('t-'+th+'-slash');
+   await js("input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));input.value=''");await pause(150);
+  }
+  await js("setTheme('dark')");await pause(400);
+ }
  await js("openDashboardView('d1')");await pause(500);await shot('dashboards');
  assert.equal(await js("document.querySelector('[data-nav=dashboards]').getAttribute('aria-pressed')"),'true','nav pill state must follow the Dashboards view');
  assert.equal(await js("document.querySelector('[data-nav=chat]').getAttribute('aria-pressed')"),'false','Chat must not stay marked active');
@@ -334,13 +353,13 @@ app.whenReady().then(async()=>{try{
  await js("document.getElementById('mainlog').scrollTop=2200");await pause(300);await shot('dashboards-table');
  assert.deepEqual(errors,[],'Renderer console/load errors');console.log('PASS: chat preview '+output);win.destroy();app.exit(0);
 }catch(error){console.error(error);if(win)win.destroy();app.exit(1)}});
-setTimeout(()=>{console.error('TIMED OUT');app.exit(1)},90000).unref();
+setTimeout(()=>{console.error('TIMED OUT');app.exit(1)},process.env.MUSE_VERIFY_THEMES?300000:90000).unref();
 `);
 try {
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
   // MUSE_VERIFY_ELECTRON_ARGS adds Chromium switches for hosts where Electron
   // cannot start normally, e.g. '--no-sandbox --disable-gpu' in a restricted shell.
   const extra = String(process.env.MUSE_VERIFY_ELECTRON_ARGS || '').split(/\s+/).filter(Boolean);
-  const result = spawnSync(require('electron'), [...extra, path.join(temp, 'verify.cjs')], { cwd: root, env, stdio: 'inherit', timeout: 110000, windowsHide: true });
+  const result = spawnSync(require('electron'), [...extra, path.join(temp, 'verify.cjs')], { cwd: root, env, stdio: 'inherit', timeout: process.env.MUSE_VERIFY_THEMES ? 330000 : 110000, windowsHide: true });
   if (result.error || result.status !== 0) throw result.error || new Error(`Chat verification failed (exit ${result.status}, signal ${result.signal})`);
 } finally { fs.rmSync(temp, { recursive: true, force: true }); }

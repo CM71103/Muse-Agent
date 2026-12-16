@@ -35,6 +35,9 @@
   user-select:none;
 }
 body { box-sizing:border-box; padding-top:38px; }
+/* Drawers and dialogs open below the menu bar, never under it: a drawer that
+   started at the top of the window lost its heading and Close button. */
+.overlay,#backdrop,#mem-backdrop { top:38px; }
 /* The canvas gets the app colour; a themed body stays transparent so its
    wallpaper can show through. */
 html { background:var(--color-surface-app); }
@@ -315,6 +318,59 @@ body[data-theme="shiva"]::before {
 body[data-theme="shiva"] .history,
 body[data-theme="shiva"] #workbench { background:rgb(12 15 20 / .82); }
 body[data-theme="shiva"] .navbar-panel { background:rgb(11 14 19 / .74); }
+
+/* ---------- the rest of each palette ---------- */
+/* These three themes only recoloured the surfaces you see first. Everything
+   else (drawers, dialogs, code, warnings, the backdrop behind a dialog,
+   scrollbars) fell back to the light defaults, which is how the Memory drawer
+   came out white in Shiva and Retro. Every token the dark theme sets is set
+   here too.
+   --color-accent is the "selected" tint (a tab, a nav item, a chosen row), not
+   the brand colour: the brand stays in --color-primary. */
+body[data-theme="retro"] {
+  color-scheme:dark;
+  --color-accent:rgb(255 182 66 / .16); --color-accent-fg:#ffd79a;
+  --color-surface-panel:#1d1409; --color-surface-floating:#1d1409;
+  --color-scrim:rgb(6 3 0 / .66);
+  --color-code-bg:#0f0a04; --color-code-fg:#ffd79a; --color-code-border:rgb(255 182 66 / .2);
+  --color-tok-com:#9a7440; --color-tok-str:#9ac97a; --color-tok-kw:#ffb642; --color-tok-num:#e8b000;
+  --color-destructive-fg:#1a1205;
+  --color-warn:#e8b000; --color-warn-bg:#2a1d08; --color-warn-border:#7a5512; --color-warn-fg:#ffd79a;
+  --color-rail:#0c0803; --color-rail-hover:#241a0c; --color-rail-fg:#ffc267; --color-rail-logo:#ffb642;
+  --glass-blur:none; --glass-opacity:1; --ha-focus-color:var(--color-ring);
+  --pip-off:#4a3618; --scrollbar-thumb:rgb(255 182 66 / .28); --violet:#b98cdb;
+}
+body[data-theme="shiva"] {
+  color-scheme:dark;
+  --color-accent:rgb(217 164 65 / .16); --color-accent-fg:#efd39b;
+  --color-surface-panel:#171c23; --color-surface-floating:#1a2028;
+  --color-scrim:rgb(3 5 8 / .7);
+  --color-code-bg:#0b0e12; --color-code-fg:#e9e4d9; --color-code-border:rgb(233 228 217 / .1);
+  --color-tok-com:#7d8590; --color-tok-str:#8fc7a0; --color-tok-kw:#d9a441; --color-tok-num:#6aa9d8;
+  --color-destructive-fg:#14100a;
+  --color-warn:#d9a441; --color-warn-bg:#2a2213; --color-warn-border:#6b5320; --color-warn-fg:#ecd09a;
+  --color-rail:#0a0d11; --color-rail-hover:#1e242c; --color-rail-fg:#e9e4d9; --color-rail-logo:#d9a441;
+  --glass-blur:none; --glass-opacity:1; --ha-focus-color:var(--color-ring);
+  --pip-off:#2e353f; --scrollbar-thumb:rgb(233 228 217 / .2); --violet:#b98cdb;
+}
+body[data-theme="win7"] {
+  color-scheme:light;
+  --color-accent:rgb(27 117 188 / .14); --color-accent-fg:#0b3d91;
+  --color-surface-panel:#f7fbff; --color-surface-floating:#f7fbff;
+  --color-scrim:rgb(5 32 63 / .42);
+  --color-code-bg:#0f2238; --color-code-fg:#eaf4ff; --color-code-border:rgb(13 60 110 / .2);
+  --color-tok-com:#8aa4bf; --color-tok-str:#8fe0b0; --color-tok-kw:#8cc4ff; --color-tok-num:#ffcf6b;
+  --color-destructive-fg:#ffffff;
+  --color-warn:#b7791f; --color-warn-bg:#fff6e0; --color-warn-border:#e6c47a; --color-warn-fg:#6b4a0e;
+  --color-rail:#0f3a66; --color-rail-hover:#1b4f86; --color-rail-fg:#eaf4ff; --color-rail-logo:#cfe6ff;
+  --glass-blur:none; --glass-opacity:1; --ha-focus-color:var(--color-ring);
+  --pip-off:#c3d4e6; --scrollbar-thumb:rgb(13 60 110 / .25); --violet:#7d5ba6;
+}
+/* A drawer and a dialog are solid in every theme: the picture behind them
+   must never show through the text. */
+body[data-theme="retro"] #mem-drawer,
+body[data-theme="shiva"] #mem-drawer,
+body[data-theme="win7"] #mem-drawer { background:var(--color-surface-floating); }
 
 /* ---------- narrow windows ---------- */
 /* The menu bar keeps its items; the chip and the label are what go first. */

@@ -2643,18 +2643,19 @@ async function openMemory() {
   $('mem-rows').innerHTML = '';
   try {
     const st = await window.muse.memoryStatus();
+    const recordCount = Object.keys(st.health && st.health.memories || {}).length || 0;
     sub.textContent = !st.enabled
-      ? 'disabled: enable [memory] in config.toml'
-      : !st.ready ? `layer not attached: ${st.error || 'unknown error'}`
-      : `project ${String(st.project_id).slice(0, 24)} · ${st.evidence_version || 'baseline-v1'} · ${Object.keys(st.health && st.health.memories || {}).length || 0} records`;
+      ? 'Memory is off. Set enabled = true under [memory] in config.toml to turn it on.'
+      : !st.ready ? `Memory could not start: ${st.error || 'unknown error'}`
+      : `${String(st.project_id) === 'personal' ? 'Personal memory' : `Project ${String(st.project_id).slice(0, 32)}`} · ${recordCount} ${recordCount === 1 ? 'record' : 'records'}`;
     if (st.error) {
       const d=document.createElement('div');d.className='mem-empty';d.textContent=st.error;$('mem-rows').append(d);
     }
     if (st.scopes && st.scopes.length) {
-      const scopes=document.createElement('div');scopes.className='mem-empty';scopes.textContent='Existing isolated scopes: '+st.scopes.map(x=>x.project_id+' ('+x.records+')').join(', ');$('mem-rows').append(scopes);
+      const scopes=document.createElement('div');scopes.className='mem-empty';scopes.textContent='Other memory scopes on this computer: '+st.scopes.map(x=>x.project_id+' ('+x.records+')').join(', ');memAdvanced().append(scopes);
     }
     if (st.enabled) {
-      const choose=document.createElement('button');choose.className='mr-btn';choose.textContent='Select scope (never merges existing scopes)';
+      const choose=document.createElement('button');choose.className='mr-btn';choose.textContent='Change memory scope';choose.title='Scopes are kept apart and never merged.';
       choose.addEventListener('click',()=>{
         choose.disabled=true;
         const form=document.createElement('div');form.className='field';
@@ -2684,8 +2685,8 @@ async function openMemory() {
           }catch(e){sub.textContent=String(e.message || e);}
           finally{apply.disabled=false;apply.textContent='Attach memory scope';}
         });
-        actions.append(apply,cancel);form.append(help,modes,scopeLabel,scopeInput,actions);$('mem-rows').append(form);scopeInput.focus();
-      });$('mem-rows').append(choose);
+        actions.append(apply,cancel);form.append(help,modes,scopeLabel,scopeInput,actions);memAdvanced().append(form);scopeInput.focus();
+      });memAdvanced().append(choose);
     }
     if (!st.enabled || !st.ready) return;
     renderHealth(st);
@@ -2704,7 +2705,7 @@ async function openMemory() {
     if (!rows.length) {
       const d = document.createElement('div');
       d.className = 'mem-empty';
-      d.textContent = 'nothing stored yet: what you do in sessions lands here as retrievable records.';
+      d.textContent = 'Nothing stored yet. What you work on in chats is saved here as memories you can search, edit or delete.';
       $('mem-rows').append(d);
       return;
     }
@@ -2727,7 +2728,7 @@ async function openMemory() {
   } catch (e) {
     const d = document.createElement('div');
     d.className = 'mem-empty';
-    d.textContent = `memory panel error: ${String(e && e.message || e)}`;
+    d.textContent = `The memory panel hit an error: ${String(e && e.message || e)}`;
     $('mem-rows').append(d);
   }
 }
@@ -2762,7 +2763,7 @@ function memRow(m, sub) {
   if (m.status === 'quarantined') {
     const safe = document.createElement('button');
     safe.className = 'mr-btn safe';
-    safe.textContent = 'mark safe';
+    safe.textContent = 'Mark safe';
     safe.addEventListener('click', async () => {
       const r = await window.muse.memoryQuarantineReview({ id: m.id, verdict: 'safe' });
       if (!r.ok) { sub.textContent = r.error || r.reason; return; }
@@ -2772,27 +2773,27 @@ function memRow(m, sub) {
   }
   const edit = document.createElement('button');
   edit.className = 'mr-btn';
-  edit.textContent = 'edit';
+  edit.textContent = 'Edit';
   edit.setAttribute('aria-label', 'Edit this memory');
   edit.addEventListener('click', () => {
     const area = document.createElement('textarea'); area.className = 'mr-edit'; area.value = m.text || ''; area.rows = Math.min(8, Math.max(2, Math.ceil((m.text || '').length / 80)));
     area.setAttribute('aria-label', 'Memory text');
-    const save = document.createElement('button'); save.className = 'mr-btn primary'; save.textContent = 'save';
-    const cancel = document.createElement('button'); cancel.className = 'mr-btn'; cancel.textContent = 'cancel';
+    const save = document.createElement('button'); save.className = 'mr-btn primary'; save.textContent = 'Save';
+    const cancel = document.createElement('button'); cancel.className = 'mr-btn'; cancel.textContent = 'Cancel';
     const bar = document.createElement('div'); bar.className = 'mr-edit-bar'; bar.append(save, cancel);
     txt.replaceWith(area); meta.hidden = true; row.append(bar); area.focus();
     cancel.addEventListener('click', () => { area.replaceWith(txt); bar.remove(); meta.hidden = false; edit.focus(); });
     save.addEventListener('click', async () => {
       save.disabled = true; save.textContent = 'saving…';
       const r = await window.muse.memoryEdit(m.id, area.value);
-      if (!r || !r.ok) { sub.textContent = `could not save: ${r && (r.error || r.reason) || 'unknown error'}`; save.disabled = false; save.textContent = 'save'; return; }
+      if (!r || !r.ok) { sub.textContent = `could not save: ${r && (r.error || r.reason) || 'unknown error'}`; save.disabled = false; save.textContent = 'Save'; return; }
       sub.textContent = r.status === 'quarantined' ? 'saved, but the new text looks like instructions, so it waits for your review' : 'saved: Muse uses the corrected text from the next answer';
       openMemory();
     });
   });
   const del = document.createElement('button');
   del.className = 'mr-btn danger';
-  del.textContent = 'delete';
+  del.textContent = 'Delete';
   del.addEventListener('click', async () => {
     const r = await window.muse.memoryDelete(m.id);
     if (!r.ok) { sub.textContent = r.error || r.reason; return; }
@@ -2840,29 +2841,29 @@ function renderHealth(st) {
   const h = st.health || {};
   const box = document.createElement('div');
   box.className = 'mem-health';
-  const line = (label, val) => {
-    const d = document.createElement('div');
-    const s = document.createElement('span');
-    s.className = 'mh-k';
-    s.textContent = label;
-    d.append(s, document.createTextNode(' ' + val));
-    return d;
+  const grid = document.createElement('dl');
+  grid.className = 'mh-grid';
+  const line = (label, val, title) => {
+    const k = document.createElement('dt'); k.className = 'mh-k'; k.textContent = label;
+    const v = document.createElement('dd'); v.className = 'mh-v'; v.textContent = val;
+    if (title) k.title = title;
+    grid.append(k, v);
   };
-  const util = h.utilization == null ? 'not measured' : fmtPct(h.utilization) + ` (${h.utilization_turns || 0} turns)`;
-  box.append(line('utilization', util));
-  box.append(line('c_∅ share', h.c_empty_share == null ? 'not measured' : fmtPct(h.c_empty_share) + ` (${h.requests_packed || 0}/${h.requests_total || 0} packed)`));
-  const cap = h.daily_token_cap == null ? 'off' : String(h.daily_token_cap);
-  const today = h.usage_today ? `${h.usage_today.embed_tokens + h.usage_today.llm_tokens}` : '0';
-  box.append(line('tokens today', `${today} / ${cap} (embed ${h.usage_today ? h.usage_today.embed_tokens : 0}, llm ${h.usage_today ? h.usage_today.llm_tokens : 0})`));
-  const cal = h.calibration ? Object.entries(h.calibration).filter(([, b]) => b.n).map(([k, b]) => `${k}: ${b.good}/${b.n}`).join(' · ') : '';
-  box.append(line('calibration', cal || 'no graded turns yet'));
-  if (h.deletions) box.append(line('deletions logged', String(h.deletions)));
-  if (h.budget && h.budget.level) box.append(line('budget ladder', `base ${h.budget.base} · level ${h.budget.level} · allowance ${h.budget.allowance}`));
+  line('Memory used in answers', h.utilization == null ? 'Not measured yet' : `${fmtPct(h.utilization)} of ${h.utilization_turns || 0} turns`, 'How often packed memories were actually cited.');
+  line('Answers with memory', h.c_empty_share == null ? 'Not measured yet' : `${h.requests_packed || 0} of ${h.requests_total || 0}`, 'Requests that carried at least one memory.');
+  const cap = h.daily_token_cap == null ? 'no limit' : `limit ${h.daily_token_cap}`;
+  const today = h.usage_today ? h.usage_today.embed_tokens + h.usage_today.llm_tokens : 0;
+  line('Memory tokens today', `${today} (${cap})`, h.usage_today ? `Embedding ${h.usage_today.embed_tokens}, model ${h.usage_today.llm_tokens}` : '');
+  const cal = h.calibration ? Object.entries(h.calibration).filter(([, b]) => b.n).map(([k, b]) => `${k}: ${b.good} of ${b.n} good`).join(' · ') : '';
+  line('Answer grades', cal || 'None yet. Rate an answer to start.');
+  if (h.deletions) line('Deleted items', String(h.deletions));
+  if (h.budget && h.budget.level) line('Memory budget', `level ${h.budget.level} · ${h.budget.allowance} tokens`);
+  box.append(grid);
   const actions = document.createElement('div');
   actions.className = 'mh-actions';
   const exportBtn = document.createElement('button');
   exportBtn.className = 'mr-btn';
-  exportBtn.textContent = 'export JSONL';
+  exportBtn.textContent = 'Export (JSONL)';
   exportBtn.addEventListener('click', async () => {
     const r = await window.muse.memoryExport();
     if (r.ok) addSysNote(`memory: exported ${r.rows} rows to ${r.file} (excluded ${r.deleted_excluded} deleted)`, false, 'mem');
@@ -2870,7 +2871,8 @@ function renderHealth(st) {
   });
   const extractBtn = document.createElement('button');
   extractBtn.className = 'mr-btn';
-  extractBtn.textContent = 'extract now';
+  extractBtn.textContent = 'Extract now';
+  extractBtn.title = 'Turn this session into memories now instead of at the end.';
   extractBtn.addEventListener('click', async () => {
     const r = await window.muse.memoryExtractNow();
     if (r && r.ok) { addSysNote(`memory: extraction done (${r.extracted || 0} new)`, false, 'mem'); openMemory(); }
@@ -2878,7 +2880,7 @@ function renderHealth(st) {
   });
   const deletedBtn = document.createElement('button');
   deletedBtn.className = 'mr-btn';
-  deletedBtn.textContent = 'deletion inventory';
+  deletedBtn.textContent = 'Deleted items';
   deletedBtn.addEventListener('click', async () => {
     const r = await window.muse.memoryDeleted();
     if (!r.ok) { sub.textContent = r.error; return; }
@@ -2887,11 +2889,36 @@ function renderHealth(st) {
     d.textContent = r.deletions.length
       ? 'Deleted: ' + r.deletions.map(x => `${x.id.slice(0, 20)}… (${x.deleted_at.slice(0, 10)}, ${x.reason || 'no reason'}; limits: pre-existing exports, backups, host transcripts, provider retention)`).join('; ')
       : 'No deletions in this scope.';
-    $('mem-rows').prepend(d);
+    box.append(d);
   });
   actions.append(exportBtn, extractBtn, deletedBtn);
   box.append(actions);
-  $('mem-rows').prepend(box);
+  memAdvanced('health').append(box);
+}
+
+// Health numbers, switches and maintenance live in one closed section at the
+// end of the drawer: the memories themselves come first. CSS order keeps it
+// last whatever order the parts are added in, and fixed slots keep the parts
+// in the same order inside it.
+function memAdvanced(slot) {
+  const rows = $('mem-rows');
+  let adv = [...(rows.children || [])].find(c => c.className === 'mem-advanced');
+  if (!adv) {
+    adv = document.createElement('details');
+    adv.className = 'mem-advanced';
+    const sum = document.createElement('summary');
+    sum.textContent = 'Health and tools';
+    adv.slots = {};
+    adv.append(sum);
+    for (const name of ['health', 'flags', 'tools']) {
+      const box = document.createElement('div');
+      box.className = `mem-slot mem-slot-${name}`;
+      adv.slots[name] = box;
+      adv.append(box);
+    }
+    rows.append(adv);
+  }
+  return adv.slots[slot || 'tools'];
 }
 
 function renderFlagToggles(st) {
@@ -2901,16 +2928,16 @@ function renderFlagToggles(st) {
   row.className = 'mem-flags';
   const label = document.createElement('span');
   label.className = 'mh-k';
-  label.textContent = 'policy flags';
+  label.textContent = 'Learning';
   row.append(label);
-  // Always on in the app: shown as status, not as switches.
+  // Set in config.toml: shown as status, not as switches.
   for (const [k, disp] of Object.entries(names)) {
     const s = document.createElement('span');
-    s.className = 'mr-btn' + (flags[k] ? ' safe' : '');
-    s.textContent = `${disp}: ${flags[k] ? 'on' : 'off'}`;
+    s.className = 'mh-chip' + (flags[k] ? ' on' : '');
+    s.textContent = `${disp[0].toUpperCase()}${disp.slice(1)}: ${flags[k] ? 'on' : 'off'}`;
     row.append(s);
   }
-  $('mem-rows').prepend(row);
+  memAdvanced('flags').append(row);
 }
 
 function closeMemory() {

@@ -169,6 +169,11 @@ body[data-theme="instrument-night"]{
   --color-tok-str:#8fd6a8;
   --color-tok-kw:#9fb9ff;
   --color-tok-num:#e3b97a;
+  --color-scrim:rgb(2 4 8 / .62);
+  --faint:#8a939e;
+  --ha-focus-color:var(--color-ring);
+  --pane-shadow:none;
+  --shader-veil:transparent;
 }
 
 /* Dense: the tight half. Same ink, less air, so a long session keeps more
@@ -285,12 +290,12 @@ body[data-theme^="instrument"] #wb-log{
   gap:0;padding:0;max-height:var(--ins-log-max);overflow:auto;
 }
 body[data-theme^="instrument"] #wb-log .wb-ev{
-  display:grid;grid-template-columns:42px 6px minmax(0,1fr);align-items:baseline;gap:8px;
+  display:grid;grid-template-columns:auto 6px minmax(0,1fr);align-items:baseline;gap:8px;
   padding:var(--ins-log-row-y) var(--ins-log-row-x);border-left:0;border-bottom:1px solid var(--color-border-soft);
 }
 body[data-theme^="instrument"] #wb-log .wb-ev:last-child{border-bottom:0}
 body[data-theme^="instrument"] #wb-log time{
-  color:var(--color-muted-fg);font-size:var(--ins-log-time);font-variant-numeric:tabular-nums;
+  white-space:nowrap;color:var(--color-muted-fg);font-size:var(--ins-log-time);font-variant-numeric:tabular-nums;
 }
 body[data-theme^="instrument"] #wb-log .wb-ev-dot{
   width:5px;height:5px;border-radius:50%;background:var(--color-muted-fg);align-self:center;
