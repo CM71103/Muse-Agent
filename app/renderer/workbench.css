@@ -622,3 +622,11 @@ body.simple-view #status-strip{display:none!important}
   #empty .home-ideas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px;row-gap:4px;width:100%}
   #empty .home-ideas .home-ideas-label{grid-column:1/-1}
 }
+
+/* On a very narrow window the tab row scrolls sideways instead of cutting
+   off its last tab. */
+@media (max-width:420px){
+  .navbar .nav-links{overflow-x:auto;scrollbar-width:none}
+  .navbar .nav-links::-webkit-scrollbar{display:none}
+  .navbar .nav-links button{flex:none}
+}

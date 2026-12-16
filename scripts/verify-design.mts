@@ -148,6 +148,6 @@ setTimeout(()=>app.exit(1),25000).unref();
 `);
 try {
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
-  const result = spawnSync(require('electron'), [path.join(temp, 'verify.cjs')], { cwd: root, env, stdio: 'inherit', timeout: 30000, windowsHide: true });
+  const result = spawnSync(require('electron'), [...(process.env.MUSE_VERIFY_ELECTRON_ARGS||'').split(/\s+/).filter(Boolean), path.join(temp, 'verify.cjs')], { cwd: root, env, stdio: 'inherit', timeout: 30000, windowsHide: true });
   if (result.error || result.status !== 0) throw result.error || new Error('Design workspace verification failed');
 } finally { fs.rmSync(temp, { recursive: true, force: true }); }

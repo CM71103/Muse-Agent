@@ -37,5 +37,5 @@ app.whenReady().then(async()=>{try{
 }catch(error){console.error(error);if(win)win.destroy();app.exit(1)}});setTimeout(()=>app.exit(1),25000).unref();
 `);
 const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;
-try{const result=spawnSync(require('electron'),[path.join(temp,'preview.cjs')],{cwd:root,env,windowsHide:true,stdio:'inherit',timeout:30000});if(result.error||result.status!==0)throw result.error||Error('Native Learning UI verification failed');}
+try{const result=spawnSync(require('electron'),[...(process.env.MUSE_VERIFY_ELECTRON_ARGS||'').split(/\s+/).filter(Boolean),path.join(temp,'preview.cjs')],{cwd:root,env,windowsHide:true,stdio:'inherit',timeout:30000});if(result.error||result.status!==0)throw result.error||Error('Native Learning UI verification failed');}
 finally{assert.equal(path.dirname(fs.realpathSync.native(temp)).toLowerCase(),base.toLowerCase());fs.rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:250});}
