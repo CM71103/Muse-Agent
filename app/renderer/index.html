@@ -1212,6 +1212,7 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
     <div class="settings-layout">
       <nav class="settings-nav" aria-label="Settings sections" role="tablist">
         <button role="tab" id="tab-connection" data-tab="connection" aria-controls="panel-connection" aria-selected="true"><span aria-hidden="true">↗</span><span>Connection<small>Models &amp; credentials</small></span></button>
+        <button role="tab" id="tab-you" data-tab="you" aria-controls="panel-you" aria-selected="false"><span aria-hidden="true">◎</span><span>You<small>About you &amp; answers</small></span></button>
         <button role="tab" id="tab-workspace" data-tab="workspace" aria-controls="panel-workspace" aria-selected="false"><span aria-hidden="true">▱</span><span>Workspace<small>Look &amp; feel</small></span></button>
         <button role="tab" id="tab-mcp" data-tab="mcp" aria-controls="panel-mcp" aria-selected="false"><span aria-hidden="true">⊕</span><span>Integrations<small>MCP tool servers</small></span></button>
         <button role="tab" id="tab-shortcuts" data-tab="shortcuts" aria-controls="panel-shortcuts" aria-selected="false"><span aria-hidden="true">⌘</span><span>Shortcuts<small>Move a little faster</small></span></button>
@@ -1280,6 +1281,38 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
             <div class="hint" id="embed-key-hint">Saved keys are reused automatically. Enter a key only to add or replace it.</div>
           </div>
           </div></details>
+        </section>
+        <section id="panel-you" role="tabpanel" aria-labelledby="tab-you" hidden>
+          <div class="settings-section-heading"><div><h3>About you</h3><p class="sub">Muse uses this in every chat, with or without a folder. Only you add to it, and it stays on this computer.</p></div><span id="you-state" role="status" aria-live="polite"></span></div>
+          <div class="settings-card">
+            <div class="field">
+              <label for="you-about">What should Muse know about you?</label>
+              <textarea id="you-about" rows="4" maxlength="2000" placeholder="For example: I build Electron apps on Windows, mostly in TypeScript, and I'm learning Rust."></textarea>
+            </div>
+            <div class="field">
+              <label for="you-respond">How should Muse answer you?</label>
+              <textarea id="you-respond" rows="4" maxlength="2000" placeholder="For example: Explain why before how. Use a small example. Show complete code, not fragments."></textarea>
+            </div>
+            <div class="field">
+              <span class="you-label" id="you-detail-label">Answer detail</span>
+              <div class="you-detail" role="radiogroup" aria-labelledby="you-detail-label">
+                <button type="button" role="radio" aria-checked="false" data-detail="brief">Brief</button>
+                <button type="button" role="radio" aria-checked="true" data-detail="balanced">Balanced</button>
+                <button type="button" role="radio" aria-checked="false" data-detail="detailed">Detailed</button>
+              </div>
+              <p class="hint" id="you-detail-hint">Balanced: as long as the question needs.</p>
+            </div>
+          </div>
+          <div class="settings-card">
+            <div class="settings-card-heading"><span class="settings-card-icon" aria-hidden="true">✓</span><div><h4>Things you asked Muse to remember</h4><p>Say “remember that …” in any chat to add one, or “forget …” to remove it.</p></div></div>
+            <ul id="you-facts" class="you-facts" aria-label="Things Muse remembers about you"></ul>
+            <p id="you-facts-empty" class="hint">Nothing yet.</p>
+            <form id="you-add" class="you-add">
+              <label for="you-add-text" class="sr-only">Something for Muse to remember</label>
+              <input id="you-add-text" maxlength="300" autocomplete="off" placeholder="Add something for Muse to remember">
+              <button type="submit" class="btn-ghost">Add</button>
+            </form>
+          </div>
         </section>
         <section id="panel-workspace" role="tabpanel" aria-labelledby="tab-workspace" hidden>
           <h3 data-i18n="settings.workspaceTitle">Make room for your work</h3>

@@ -13,6 +13,7 @@ fs.writeFileSync(path.join(temp, 'preload.cjs'), `
 const {contextBridge}=require('electron');
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 let current={base_url:'https://api.example.com/v1',model:'muse-preview',visible_models:['muse-preview'],embed_base_url:'https://api.example.com/v1',embed_model:'example-embed'};
+let personal={about:'I build Electron apps on Windows, mostly in TypeScript.',respond:'Explain why before how, with a small example.',detail:'detailed',facts:[{id:'a',text:'I prefer TypeScript over JavaScript',at:''},{id:'b',text:'I am learning Rust',at:''}]};
 let boxState={state:'disconnected',tools:0},boxListener=()=>{};
 let researchState={key_set:false,openalex_key_set:false,openalex_mailto:''},researchCalls=[];
 const api={getConfig:async()=>({llm:{...current},sentinel:{mode:'auto'},memory:{enabled:false}}),
@@ -20,7 +21,7 @@ getProjectScope:async()=>({ok:true,project:null}),listProjects:async()=>[],listS
 getSettings:async()=>({...current,embed_key_set:true,has_key:true}),
 saveSettings:async patch=>{await pause(650);current={...current,...patch};return {ok:true,model:patch.model}},
 selectModel:async model=>{if(!current.visible_models.includes(model))return {ok:false,error:'Not selected'};current.model=model;return {ok:true,...current}},
-fetchModels:async o=>{await pause(300);if(/groq/.test(o&&o.base_url||''))return {ok:true,models:['openai/gpt-oss-120b','llama-3.3-70b-versatile'],preferred:'openai/gpt-oss-120b',provider:'Groq'};return {ok:true,models:['muse-preview','muse-reasoning']}},freeProviders:async()=>[{id:'gemini',label:'Google Gemini',base_url:'https://generativelanguage.googleapis.com/v1beta/openai',key_url:'https://aistudio.google.com/apikey',note:'Generous free tier, no card needed.'},{id:'groq',label:'Groq',base_url:'https://api.groq.com/openai/v1',key_url:'https://console.groq.com/keys',note:'Very fast open models, about 1,000 requests a day free.'}],mcpList:async()=>[],
+personalGet:async()=>({ok:true,personal}),personalUpdate:async p=>{personal={...personal,...Object.fromEntries(Object.entries(p).filter(([,v])=>v!==undefined))};return {ok:true,personal}},personalAdd:async text=>{const fact={id:String(Date.now()),text,at:''};personal={...personal,facts:[...personal.facts,fact]};return {ok:true,fact,personal}},personalRemove:async id=>{personal={...personal,facts:personal.facts.filter(f=>f.id!==id)};return {ok:true,personal}},fetchModels:async o=>{await pause(300);if(/groq/.test(o&&o.base_url||''))return {ok:true,models:['openai/gpt-oss-120b','llama-3.3-70b-versatile'],preferred:'openai/gpt-oss-120b',provider:'Groq'};return {ok:true,models:['muse-preview','muse-reasoning']}},freeProviders:async()=>[{id:'gemini',label:'Google Gemini',base_url:'https://generativelanguage.googleapis.com/v1beta/openai',key_url:'https://aistudio.google.com/apikey',note:'Generous free tier, no card needed.'},{id:'groq',label:'Groq',base_url:'https://api.groq.com/openai/v1',key_url:'https://console.groq.com/keys',note:'Very fast open models, about 1,000 requests a day free.'}],mcpList:async()=>[],
 boxStatus:async()=>boxState,onBoxStatus:cb=>{boxListener=cb;return()=>{}},
 boxConnect:async()=>{boxState={state:'authorizing',tools:0};boxListener(boxState);await pause(350);boxState={state:'connected',tools:3};boxListener(boxState);return {ok:true,...boxState}},
 boxDisconnect:async()=>{boxState={state:'disconnected',tools:0};boxListener(boxState);return {ok:true}},boxOpenDesktop:async()=>({ok:true}),boxCancel:async()=>({ok:true}),
@@ -85,6 +86,16 @@ app.whenReady().then(async()=>{try{
  assert.equal(await js("document.getElementById('research-s2-key').value"),'','the key never stays in the field');
  assert.match(await js("document.getElementById('research-key-state').textContent"),/saved securely/i,'key presence is reported');
  await shot('workspace');
+ // Settings → You: what Muse knows about the user and how to answer
+ await js("document.getElementById('tab-you').click()");await pause(400);await shot('you');
+ assert.equal(await js("document.getElementById('you-about').value"),'I build Electron apps on Windows, mostly in TypeScript.');
+ assert.equal(await js("document.querySelectorAll('#you-facts li').length"),2);
+ assert.equal(await js("document.querySelector('.you-detail [aria-checked=true]').dataset.detail"),'detailed');
+ await js("document.querySelectorAll('.you-fact-del')[1].click()");await pause(200);
+ assert.equal(await js("document.querySelectorAll('#you-facts li').length"),1,'a fact can be deleted');
+ await js("document.querySelector('.you-detail [data-detail=brief]').click()");await pause(200);
+ assert.match(await js("document.getElementById('you-detail-hint').textContent"),/^Brief/);
+ await js("document.getElementById('tab-workspace').click()");await pause(200);
  // every appearance button stays inside the panel, in Shiva and at narrow widths
  await js("setTheme('shiva');document.getElementById('theme-picker').scrollIntoView({block:'center'})");await pause(1500);await shot('workspace-shiva');
  assert.equal(await js("(()=>{const p=document.getElementById('theme-picker').getBoundingClientRect();return [...document.querySelectorAll('#theme-picker button')].every(b=>{const r=b.getBoundingClientRect();return r.left>=p.left-1&&r.right<=p.right+1})&&document.getElementById('theme-picker').scrollWidth<=document.getElementById('theme-picker').clientWidth+1})()"),true,'Appearance buttons fit in Shiva');

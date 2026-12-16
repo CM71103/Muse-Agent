@@ -1382,6 +1382,7 @@ async function submit(textOverride) {
     return true;
   }
   // /skill off, or /<skill-name> [task]: skills for the rest of the session.
+  if (/^\/?(please\s+)?(remember|forget)\b/i.test(text) && await handleMemoryCommand(text)) return true;
   if (text.startsWith('/') && await handleSkillCommand(text)) return true;
   // /antislop [core|ui|copy|human|mobile|code|all|off] puts the design
   // rulebook in force for the session (or takes it off again).
@@ -2927,9 +2928,92 @@ window.addEventListener('keydown', (e) => {
 });
 
 /* ---------- Studio workspace controls ---------- */
-const SETTINGS_TABS = ['connection', 'workspace', 'mcp', 'shortcuts', 'about'];
+const SETTINGS_TABS = ['connection', 'you', 'workspace', 'mcp', 'shortcuts', 'about'];
+
+/* ---------- personal memory (Settings → You) ----------
+ * What the user writes about themselves applies in every chat. It saves as
+ * they type; facts come from "remember that …" in chat or the Add field. */
+const DETAIL_HINT = { brief: 'Brief: the answer, and only what you need to act on it.', balanced: 'Balanced: as long as the question needs.', detailed: 'Detailed: the reasoning, an example and the edge cases, with headings for longer answers.' };
+let personalSaveTimer = null;
+function setYouState(text) { const el = $('you-state'); if (el) el.textContent = text; }
+function renderPersonal(p) {
+  if (!p || !$('panel-you')) return;
+  if (document.activeElement !== $('you-about')) $('you-about').value = p.about || '';
+  if (document.activeElement !== $('you-respond')) $('you-respond').value = p.respond || '';
+  for (const b of document.querySelectorAll('.you-detail button')) b.setAttribute('aria-checked', String(b.dataset.detail === p.detail));
+  $('you-detail-hint').textContent = DETAIL_HINT[p.detail] || DETAIL_HINT.balanced;
+  const list = $('you-facts');
+  list.replaceChildren(...(p.facts || []).map(f => {
+    const li = document.createElement('li');
+    const text = document.createElement('span'); text.className = 'you-fact-text'; text.textContent = f.text;
+    const del = document.createElement('button'); del.type = 'button'; del.className = 'you-fact-del'; del.textContent = 'Delete';
+    del.setAttribute('aria-label', `Delete: ${f.text}`);
+    del.addEventListener('click', guarded(async () => { const r = await window.muse.personalRemove(f.id); if (r?.ok) renderPersonal(r.personal); else setYouState(r?.error || 'Could not delete.'); }));
+    li.append(text, del);
+    return li;
+  }));
+  $('you-facts-empty').hidden = !!(p.facts || []).length;
+}
+async function loadPersonal() {
+  if (!window.muse?.personalGet) return;
+  const r = await window.muse.personalGet().catch(() => null);
+  if (r?.ok) renderPersonal(r.personal);
+}
+async function savePersonal(patch) {
+  setYouState('Saving…');
+  const r = await window.muse.personalUpdate(patch).catch(e => ({ ok: false, error: e.message }));
+  setYouState(r?.ok ? 'Saved' : `Not saved: ${r?.error || 'unknown error'}`);
+  if (r?.ok) for (const b of document.querySelectorAll('.you-detail button')) b.setAttribute('aria-checked', String(b.dataset.detail === r.personal.detail));
+  if (r?.ok) $('you-detail-hint').textContent = DETAIL_HINT[r.personal.detail] || DETAIL_HINT.balanced;
+}
+function queuePersonalSave() {
+  clearTimeout(personalSaveTimer);
+  setYouState('Unsaved changes');
+  personalSaveTimer = setTimeout(() => { personalSaveTimer = null; void savePersonal({ about: $('you-about').value, respond: $('you-respond').value }); }, 600);
+}
+if ($('panel-you')) {
+  for (const id of ['you-about', 'you-respond']) {
+    $(id).addEventListener('input', queuePersonalSave);
+    $(id).addEventListener('blur', () => { if (personalSaveTimer) { clearTimeout(personalSaveTimer); personalSaveTimer = null; void savePersonal({ about: $('you-about').value, respond: $('you-respond').value }); } });
+  }
+  for (const b of document.querySelectorAll('.you-detail button')) b.addEventListener('click', () => { void savePersonal({ detail: b.dataset.detail }); });
+  $('you-add').addEventListener('submit', guarded(async (e) => {
+    e.preventDefault();
+    const text = $('you-add-text').value.trim(); if (!text) return;
+    const r = await window.muse.personalAdd(text);
+    if (!r?.ok) { setYouState(r?.error || 'Could not add.'); return; }
+    $('you-add-text').value = ''; renderPersonal(r.personal); setYouState(r.duplicate ? 'Already remembered' : 'Added');
+  }));
+}
+
+// "remember that …" / "forget …" in chat, and /remember, /forget. Saving is
+// explicit: only these words add to personal memory, never Muse on its own.
+// The command forms stop here; the natural forms also go to Muse, which sees
+// the updated memory with that same message.
+async function handleMemoryCommand(text) {
+  if (!window.muse?.personalAdd) return false;
+  const slash = /^\/(remember|forget)(?:\s+([\s\S]+))?$/i.exec(text);
+  const said = slash ? null : /^(?:please\s+)?(remember|forget)(?:\s+that|\s*:)\s+([\s\S]+)$/i.exec(text);
+  const m = slash || said;
+  if (!m) return false;
+  const verb = m[1].toLowerCase(), what = (m[2] || '').trim().replace(/[.!]+$/, '');
+  if (!what) { await openSettings('you'); return true; }
+  if (verb === 'remember') {
+    const r = await window.muse.personalAdd(what);
+    if (!r?.ok) { addSysNote(`could not remember that: ${r?.error || 'unknown error'}`, true); return !!slash; }
+    addSysNote(r.duplicate ? `already in your personal memory: “${r.fact.text}”` : `saved to your personal memory: “${r.fact.text}”. Settings → You lists everything Muse keeps about you.`, false, 'mem');
+  } else {
+    const r = await window.muse.personalForget(what);
+    if (!r?.ok) { addSysNote(`could not forget that: ${r?.error || 'unknown error'}`, true); return !!slash; }
+    addSysNote(r.removed.length ? `removed from your personal memory: ${r.removed.map(f => `“${f.text}”`).join(', ')}` : `nothing in your personal memory matched “${what}”. Settings → You lists what is there.`, false, 'mem');
+  }
+  if (slash) { input.value = ''; autosize(); }
+  return !!slash;
+}
 function showSettingsTab(name) {
   if (!SETTINGS_TABS.includes(name)) name = 'connection';
+  if (name === 'you') void loadPersonal();
+  const content = document.querySelector?.('.settings-content'); if (content) content.scrollTop = 0;
   settingsUI?.selectTab(name);
   for (const section of SETTINGS_TABS) {
     $('tab-' + section)?.setAttribute('aria-selected', String(name === section));
@@ -4019,6 +4103,8 @@ async function applyAntislopRules(spec) {
 const SLASH_COMMANDS = [
   { cmd: 'research', label: '/research', detail: 'Write a research brief with sources. Add the topic after it.', fill: '/research ' },
   { cmd: 'antislop', label: '/antislop', detail: 'Turn on the design rulebook: ui, copy, human, mobile, code, all or off.', fill: '/antislop ' },
+  { cmd: 'remember', label: '/remember', detail: 'Save something about you that Muse uses in every chat.', fill: '/remember ' },
+  { cmd: 'forget', label: '/forget', detail: 'Remove something from your personal memory.', fill: '/forget ' },
   { cmd: 'good', label: '/good', detail: 'Mark the last answer as good.', fill: '/good', send: true },
   { cmd: 'bad', label: '/bad', detail: 'Mark the last answer as bad.', fill: '/bad', send: true },
 ];

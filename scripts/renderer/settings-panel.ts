@@ -20,7 +20,7 @@ function createSettingsPanel(options: { visibleModels?: () => string[] } = {}) {
     btn.classList.toggle('ok', state === 'saved' && !changed);
     btn.classList.toggle('failed', state === 'failed');
     btn.hidden = tab !== 'connection';
-    el('settings-save-note').textContent = tab !== 'connection' ? ({ workspace: 'Workspace preferences apply immediately.', mcp: 'Add or update a server to apply your changes.', shortcuts: 'Your shortcuts are always a keypress away.' }[tab] || '') : saving
+    el('settings-save-note').textContent = tab !== 'connection' ? ({ you: 'Saved on this computer as you type. Used from your next message.', workspace: 'Workspace preferences apply immediately.', mcp: 'Add or update a server to apply your changes.', shortcuts: 'Your shortcuts are always a keypress away.' }[tab] || '') : saving
       ? 'Applying your connection. Updating memory may take longer.' : changed ? 'You have unsaved connection changes.'
       : state === 'saved' ? 'Connection saved. Ready for your next message.' : 'Connection is saved locally. Fetch models checks your endpoint.';
     (el('settings-close') as HTMLButtonElement).disabled = saving;

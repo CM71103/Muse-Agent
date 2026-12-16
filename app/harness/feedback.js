@@ -129,7 +129,7 @@ const RULES = {
   },
   shape: {
     list: 'Prefer bullet lists when there are three or more items.',
-    prose: 'Plain prose reads better for this user than lists.',
+    prose: 'Prefer flowing prose for explanations; still number real steps and list three or more parallel items.',
     headed: 'Use short headings to structure longer answers.',
     code: 'Show the code prominently: the code is the answer.',
   },

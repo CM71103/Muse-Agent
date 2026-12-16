@@ -26,6 +26,10 @@ async function run(this: any, userText: string | null, opts: any = {}) {
       return anti.guide(groups);
     } catch { return ''; }
   };
+  // What the user wrote about themselves (Settings → You, "remember that …").
+  // First in the tail: the user's own words outrank the learned style after it.
+  const PERSONAL_START = '# About the user (written by the user, used in every chat)';
+  const readPersonal = () => { try { return require('./personal').guide(); } catch { return ''; } };
   const SKILLS_START = '# Skills in force for this session';
   const readSkills = () => {
     try {
@@ -40,13 +44,15 @@ async function run(this: any, userText: string | null, opts: any = {}) {
     const design = this.cwdOverride ? designContext(this.cwdOverride) : null;
     const systemExtra = [opts.systemExtra || '', design?.text || ''].filter(Boolean).join('\n\n');
     const base = systemPrompt(this.cfg, systemExtra, this.cwdOverride, this.toolMap.has('spawn_agent'), this.sentinel.mode, this.hasViking, this.toolMap.has('sqlite_run_sql'), this.toolMap.has('create_dashboard'), this.toolMap.has('visual_render'), this.toolMap.has('critique'), this.toolMap.has('search_papers'), this.toolMap.has('preview_run'), this.toolMap.has('astryx_docs'), this.toolMap.has('research_brief'));
+    const personalGuide = readPersonal();
     const voiceGuide = readVoice();
     const antiGuide = readAnti();
     const skillsGuide = readSkills();
+    this._personalGuideApplied = personalGuide;
     this._voiceGuideApplied = voiceGuide;
     this._antiGuideApplied = antiGuide;
     this._skillsGuideApplied = skillsGuide;
-    const tail = [voiceGuide ? `${VOICE_START}\n${voiceGuide}` : '', antiGuide, skillsGuide].filter(Boolean).join('\n\n');
+    const tail = [personalGuide ? `${PERSONAL_START}\n${personalGuide}` : '', voiceGuide ? `${VOICE_START}\n${voiceGuide}` : '', antiGuide, skillsGuide].filter(Boolean).join('\n\n');
     this.history.push({ role: 'system', content: tail ? `${base}\n\n${tail}` : base });
   } else if (this.history[0] && this.history[0].role === 'system' && typeof this.history[0].content === 'string') {
     // A grade changes the learned style (the adaptive apply rewrites the
@@ -54,15 +60,17 @@ async function run(this: any, userText: string | null, opts: any = {}) {
     // so refresh the style block when the guide changed — the new rules then
     // apply to THIS turn, and whatever else the system prompt carries
     // (project instructions, permission mode) is left untouched.
+    const personalGuide = readPersonal();
     const voiceGuide = readVoice();
     const antiGuide = readAnti();
     const skillsGuide = readSkills();
-    if (voiceGuide !== this._voiceGuideApplied || antiGuide !== this._antiGuideApplied || skillsGuide !== this._skillsGuideApplied) {
+    if (personalGuide !== this._personalGuideApplied || voiceGuide !== this._voiceGuideApplied || antiGuide !== this._antiGuideApplied || skillsGuide !== this._skillsGuideApplied) {
       // Everything before the voice block, and then before the antislop block:
       // both are written last, so the head is what came before them.
-      const head = this.history[0].content.split(VOICE_START)[0].split(ANTI_START)[0].split(SKILLS_START)[0].replace(/\s+$/, '');
-      const tail = [voiceGuide ? `${VOICE_START}\n${voiceGuide}` : '', antiGuide, skillsGuide].filter(Boolean).join('\n\n');
+      const head = this.history[0].content.split(PERSONAL_START)[0].split(VOICE_START)[0].split(ANTI_START)[0].split(SKILLS_START)[0].replace(/\s+$/, '');
+      const tail = [personalGuide ? `${PERSONAL_START}\n${personalGuide}` : '', voiceGuide ? `${VOICE_START}\n${voiceGuide}` : '', antiGuide, skillsGuide].filter(Boolean).join('\n\n');
       this.history[0].content = tail ? `${head}\n\n${tail}` : head;
+      this._personalGuideApplied = personalGuide;
       this._voiceGuideApplied = voiceGuide;
       this._antiGuideApplied = antiGuide;
       this._skillsGuideApplied = skillsGuide;

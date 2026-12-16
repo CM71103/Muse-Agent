@@ -190,6 +190,10 @@ Use `/good` or `/bad` to grade a memory-backed answer. Retrieved memories arrive
 
 Embeddings come from the built-in BGE-small model, which runs on your computer, costs nothing and needs no key. Ranking, budget and topic clustering adapt to your grading and are always on. Set an endpoint, model and key in **Settings → Connection → Memory embeddings** to use a hosted model instead, and clear those fields to go back to the built-in one. Muse re-indexes existing memories when the model changes. A saved key shows as **Key saved** behind a masked placeholder, never handed back to the renderer.
 
+### About you
+
+**Settings → You** holds what Muse should know about you and how you want answers, plus an **Answer detail** choice (Brief, Balanced, Detailed). It applies in every chat, with or without a folder, and outranks the learned answer style. Say "remember that …" in any chat (or `/remember …`) to add a fact, and "forget …" to remove one; the tab lists each item with a Delete button. Muse never adds to it on its own. It is kept in `personal.json` in your profile, on this computer, and reaches the model only inside a chat's instructions.
+
 ### Your answer style
 
 On first run Muse looks for AI conversations that already exist on your machine: a ChatGPT data export (`conversations.json`), ChatGPT caches, Claude Code transcripts (`~/.claude/projects`), Codex rollouts (`~/.codex/sessions`), Cline transcripts (`~/.cline/data/sessions`), Gemini CLI chats (`~/.gemini/tmp`), Copilot Chat sessions in VS Code, Cursor's chat history (read-only) and Muse's own sessions. It measures the answers you **accepted** against your average answer, and writes the difference into `~/.muse-agent/voice.md` as explicit rules.

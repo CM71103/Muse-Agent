@@ -535,3 +535,19 @@ body .turn-steps[data-collapsed="1"] .turn-steps-chevron{transform:rotate(-90deg
 body #wb-log .wb-ev{display:flex;align-items:baseline;gap:8px}
 body #wb-log .wb-ev time{flex:none;color:var(--color-muted-fg);font-variant-numeric:tabular-nums}
 body #wb-log .wb-ev-text{min-width:0;overflow-wrap:anywhere}
+
+/* Settings → You */
+.you-label{display:block;font-size:13px;font-weight:600;margin-bottom:8px}
+#panel-you textarea{width:100%;min-height:96px;resize:vertical;line-height:1.5}
+.you-detail{display:inline-flex;gap:4px;padding:3px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface-subtle)}
+.you-detail button{min-height:30px;padding:0 14px;border:0;border-radius:calc(var(--radius-md) - 2px);background:transparent;color:var(--color-muted-fg);font-size:13px;cursor:pointer}
+.you-detail button[aria-checked="true"]{background:var(--color-card);color:var(--color-foreground);font-weight:600;box-shadow:0 1px 2px rgb(0 0 0 / .12)}
+.you-detail button:focus-visible,.you-fact-del:focus-visible{outline:2px solid var(--color-ring);outline-offset:2px}
+.you-facts{list-style:none;margin:4px 0 10px;padding:0;display:grid;gap:6px}
+.you-facts li{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--color-border-soft,var(--color-border));border-radius:var(--radius-md)}
+.you-fact-text{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px}
+.you-fact-del{flex:none;min-height:28px;padding:0 10px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:transparent;color:var(--color-muted-fg);font-size:12px;cursor:pointer}
+.you-fact-del:hover{color:var(--color-foreground);border-color:var(--color-muted-fg)}
+.you-add{display:flex;gap:8px}
+.you-add input{flex:1;min-width:0}
+#you-state{font-size:12px;color:var(--color-muted-fg)}

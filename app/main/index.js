@@ -2522,6 +2522,24 @@ ipcMain.handle('appearance:get', (e) => {
     };
   } catch { return { ok: true, theme: 'instrument', density: 'comfortable' }; }
 });
+// ---- personal memory: what the user wrote about themselves (Settings → You) ----
+// Only the user adds to it: the two fields, the detail choice, and facts they
+// ask Muse to remember in chat. It applies in every chat, folder or not.
+const personalResult = (fn) => { try { return { ok: true, ...fn() }; } catch (err) { return { ok: false, error: String(err && err.message || err) }; } };
+ipcMain.handle('personal:get', (e) => { requireTrusted(e); return personalResult(() => ({ personal: require('../harness/personal').read() })); });
+ipcMain.handle('personal:update', (e, patch = {}) => {
+  requireTrusted(e);
+  return personalResult(() => ({ personal: require('../harness/personal').update({ about: patch.about, respond: patch.respond, detail: patch.detail }) }));
+});
+ipcMain.handle('personal:add', (e, text) => {
+  requireTrusted(e);
+  return personalResult(() => { const r = require('../harness/personal').add(String(text || '')); return { personal: r.data, fact: r.fact, duplicate: r.duplicate }; });
+});
+ipcMain.handle('personal:remove', (e, id) => { requireTrusted(e); return personalResult(() => ({ personal: require('../harness/personal').remove(String(id || '')) })); });
+ipcMain.handle('personal:forget', (e, query) => {
+  requireTrusted(e);
+  return personalResult(() => { const r = require('../harness/personal').forget(String(query || '')); return { personal: r.data, removed: r.removed }; });
+});
 // Which side panels are hidden, kept like the appearance: in the profile, not web storage.
 const layoutFile = () => path.join(configDir(), 'layout.json');
 ipcMain.handle('layout:get', (e) => {

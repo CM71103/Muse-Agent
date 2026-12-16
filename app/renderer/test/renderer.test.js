@@ -576,3 +576,17 @@ test('on a wide window the ☰ button hides and shows the left panel and remembe
  t.nodes.get('btn-history').click();assert.equal(body.classList.contains('history-hidden'),false);assert.equal(t.nodes.get('btn-history')['aria-expanded'],'true');
  assert.equal(JSON.stringify(saved),JSON.stringify([{leftHidden:true},{leftHidden:false}]));
 });
+
+test('"remember that …" saves to personal memory and still reaches Muse; /remember only saves',async()=>{
+ const added=[],sent=[];
+ const t=setup({personalAdd:async text=>{added.push(text);return{ok:true,fact:{id:'f1',text},duplicate:false,personal:{facts:[]}};},send:async text=>{sent.push(text);return{ok:true};}});
+ await t.run("input.value='remember that I prefer TypeScript.'; submit()");
+ assert.equal(JSON.stringify(added),JSON.stringify(['I prefer TypeScript']));
+ assert.equal(sent.length,1,'the natural form is still sent');
+ assert.match(t.nodes.get('transcript').textContent,/saved to your personal memory: “I prefer TypeScript”/);
+ await t.run("input.value='/remember I use Windows'; submit()");
+ assert.equal(added.at(-1),'I use Windows');
+ assert.equal(sent.length,1,'the command form is not sent');
+ await t.run("input.value='remember when we fixed the build?'; submit()");
+ assert.equal(added.length,2,'a question about the past is not a memory');
+});
