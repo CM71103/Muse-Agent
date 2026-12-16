@@ -477,6 +477,7 @@ function addMsg(role, text) {
   div.append(who, body);
   if (role === 'assistant') div.append(ratingRow());
   transcript.append(div);
+  keepThinkingLast();
   reveal(div, role === 'user' ? 10 : 16);
   scrollDown(role === 'user');   // the user's own message always jumps to bottom
 }
@@ -498,6 +499,7 @@ function appendStreamingText(text) {
     streamingMessageBody = document.createElement('div'); streamingMessageBody.className = 'abody';
     streamingMessageEl.append(who, streamingMessageBody);
     transcript.append(streamingMessageEl);
+    keepThinkingLast();
   }
   streamingMessageBody.textContent += text;
   scrollDown();
@@ -736,6 +738,15 @@ let stepCount = 0;
 
 function closeStepGroup() { stepGroupEl = null; stepCount = 0; }
 
+// "Thinking…" belongs under the newest thing on screen. It is created once per
+// turn, so anything added after it would otherwise land above the indicator
+// and the turn would read out of order.
+function keepThinkingLast() {
+  if (!thinkingEl || transcript.lastElementChild === thinkingEl) return;
+  thinkingEl.remove();
+  transcript.append(thinkingEl);
+}
+
 function openStepGroup() {
   if (stepGroupEl && stepGroupEl.isConnected) return stepGroupEl;
   const group = document.createElement('div');
@@ -775,6 +786,7 @@ function addStep(card) {
   stepCount++;
   const label = group.querySelector('.turn-steps-label');
   if (label) label.textContent = `Worked for ${stepCount} step${stepCount === 1 ? '' : 's'}`;
+  keepThinkingLast();
 }
 
 // Run an append and move whatever it added into the current step group.
@@ -800,6 +812,7 @@ function addSysNote(text, warn, cls) {
   if (!warn) div.setAttribute('aria-live', 'polite');
   div.textContent = text;
   transcript.append(div);
+  keepThinkingLast();
   reveal(div, 6);
   scrollDown();
 }
@@ -3293,16 +3306,24 @@ for (const name of ['activity', 'memory', 'details']) {
     if (name === 'memory') refreshWorkbenchMemory();
   });
 }
-function setWorkbenchCollapsed(collapsed) {
+function setWorkbenchCollapsed(collapsed, remember = false) {
   $('workbench').classList.toggle('collapsed', collapsed);
+  if (remember) { try { window.muse?.setLayout?.({ rightHidden: collapsed }); } catch {} }
   $('workbench').setAttribute('aria-hidden', String(collapsed));
   $('btn-workbench-toggle').setAttribute('aria-expanded', String(!collapsed));
   $('btn-workbench-toggle').title = collapsed ? 'Show right panel' : 'Hide right panel';
   $('wb-close').textContent = '›';
-  if (collapsed) $('btn-workbench-toggle').focus();
+  if (collapsed && remember) $('btn-workbench-toggle').focus();
 }
-$('wb-close').addEventListener('click', () => setWorkbenchCollapsed(true));
-$('btn-workbench-toggle').addEventListener('click', () => setWorkbenchCollapsed(!$('workbench').classList.contains('collapsed')));
+$('wb-close').addEventListener('click', () => setWorkbenchCollapsed(true, true));
+$('btn-workbench-toggle').addEventListener('click', () => setWorkbenchCollapsed(!$('workbench').classList.contains('collapsed'), true));
+// On a small window the right panel opens over the chat; a click outside closes it.
+document.addEventListener?.('pointerdown', event => {
+  const wb = $('workbench');
+  if (wb.classList.contains('collapsed') || typeof window.matchMedia !== 'function' || !window.matchMedia('(max-width: 1100px)').matches) return;
+  if (wb.contains(event.target) || $('btn-workbench-toggle').contains(event.target)) return;
+  setWorkbenchCollapsed(true);
+});
 
 /* ---------- activity heatmap (wensity github-activity-grid port) -----------
    15-week grid fed by sessions:list updatedAt timestamps. Static-friendly:
@@ -3668,10 +3689,25 @@ function closeMobileHistory() {
   document.body.classList.remove('mobile-history-open');
   $('btn-history').setAttribute('aria-expanded', 'false');
 }
-$('btn-history').addEventListener('click', () => {
-  const open = document.body.classList.toggle('mobile-history-open');
-  $('btn-history').setAttribute('aria-expanded', String(open));
-  if (open) $('session-search').focus();
+const narrowLayout = () => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 530px)').matches;
+function setHistoryHidden(hidden, remember = false) {
+  document.body.classList.toggle('history-hidden', hidden);
+  $('btn-history').setAttribute('aria-expanded', String(!hidden));
+  $('btn-history').title = hidden ? 'Show left panel (Ctrl B)' : 'Hide left panel (Ctrl B)';
+  if (remember) { try { window.muse?.setLayout?.({ leftHidden: hidden }); } catch {} }
+}
+function toggleHistory() {
+  if (narrowLayout()) {
+    const open = document.body.classList.toggle('mobile-history-open');
+    $('btn-history').setAttribute('aria-expanded', String(open));
+    if (open) $('session-search').focus();
+    return;
+  }
+  setHistoryHidden(!document.body.classList.contains('history-hidden'), true);
+}
+$('btn-history').addEventListener('click', toggleHistory);
+window.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleHistory(); }
 });
 $('history-backdrop').addEventListener('click', closeMobileHistory);
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('mobile-history-open')) { closeMobileHistory(); $('btn-history').focus(); } });
@@ -3908,7 +3944,7 @@ $('project-create').addEventListener('submit', async event => {
   } catch (error) { $('project-create-error').textContent = error.message || 'Could not create project'; }
   finally { save.disabled = $('btn-project-create-cancel').disabled = false; save.textContent = 'Create project'; }
 });
-const commands = [['New session', newSession, 'Ctrl N'], ['Open settings', openSettings, 'Ctrl ,'], ['Open memory', openMemory, ''], ['Toggle focus mode', toggleFocus, ''], ['Export transcript as Markdown', exportTranscript, 'Ctrl ⇧ E'], ['Focus composer', () => input.focus(), ''], ['Cycle appearance', cycleTheme, ''], ['Appearance: Instrument', () => setTheme('instrument'), ''], ['Appearance: Instrument Night', () => setTheme('instrument-night'), ''], ['Toggle instrument density', () => setDensity(currentDensity === 'dense' ? 'comfortable' : 'dense'), ''], ['Appearance: Light', () => setTheme('light'), ''], ['Appearance: Dark', () => setTheme('dark'), ''], ['Appearance: Krishna', () => setTheme('krishna'), ''], ['Toggle right panel', () => setWorkbenchCollapsed(!$('workbench').classList.contains('collapsed')), ''], ['Open activity panel', () => { setWorkbenchCollapsed(false); const tab = $('wb-tab-activity'); if (tab) tab.click(); }, ''], ['Open dashboards', () => openDashboardView(selectedDashboardId), ''], ['Open visual pages', () => openPagesView(), ''], ['Add SQLite data source', addSqliteDataSource, ''], ['Show answer-style profile', showVoiceProfile, ''], ['Learn my style from all local chats', learnMyStyle, ''], ['Recalibrate answer style', recalibrateVoice, ''], ['Reset answer-style profile', resetVoiceProfile, ''], ['Research a topic (brief)', () => { closePalette(); input.value = '/research '; input.focus(); autosize(); }, ''], ['Apply the design rulebook (antislop)', () => { closePalette(); input.value = '/antislop '; input.focus(); autosize(); }, ''], ['Re-index memory for the current embedding model', () => { closePalette(); reindexMemory(); }, ''], ['Show answer feedback', showAnswerFeedback, ''], ['Reset answer feedback', resetAnswerFeedback, '']];
+const commands = [['New session', newSession, 'Ctrl N'], ['Open settings', openSettings, 'Ctrl ,'], ['Open memory', openMemory, ''], ['Toggle focus mode', toggleFocus, ''], ['Export transcript as Markdown', exportTranscript, 'Ctrl ⇧ E'], ['Focus composer', () => input.focus(), ''], ['Cycle appearance', cycleTheme, ''], ['Appearance: Instrument', () => setTheme('instrument'), ''], ['Appearance: Instrument Night', () => setTheme('instrument-night'), ''], ['Toggle instrument density', () => setDensity(currentDensity === 'dense' ? 'comfortable' : 'dense'), ''], ['Appearance: Light', () => setTheme('light'), ''], ['Appearance: Dark', () => setTheme('dark'), ''], ['Appearance: Krishna', () => setTheme('krishna'), ''], ['Toggle left panel', toggleHistory, 'Ctrl B'], ['Toggle right panel', () => setWorkbenchCollapsed(!$('workbench').classList.contains('collapsed'), true), ''], ['Open activity panel', () => { setWorkbenchCollapsed(false); const tab = $('wb-tab-activity'); if (tab) tab.click(); }, ''], ['Open dashboards', () => openDashboardView(selectedDashboardId), ''], ['Open visual pages', () => openPagesView(), ''], ['Add SQLite data source', addSqliteDataSource, ''], ['Show answer-style profile', showVoiceProfile, ''], ['Learn my style from all local chats', learnMyStyle, ''], ['Recalibrate answer style', recalibrateVoice, ''], ['Reset answer-style profile', resetVoiceProfile, ''], ['Research a topic (brief)', () => { closePalette(); input.value = '/research '; input.focus(); autosize(); }, ''], ['Apply the design rulebook (antislop)', () => { closePalette(); input.value = '/antislop '; input.focus(); autosize(); }, ''], ['Re-index memory for the current embedding model', () => { closePalette(); reindexMemory(); }, ''], ['Show answer feedback', showAnswerFeedback, ''], ['Reset answer feedback', resetAnswerFeedback, '']];
 let paletteReturnFocus = null;
 function closePalette() { $('palette').classList.remove('active'); if (paletteReturnFocus) paletteReturnFocus.focus(); }
 function renderCommands() {
@@ -4648,6 +4684,15 @@ try {
   }
 } catch {}
 setWorkbenchCollapsed(typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1100px)').matches);
+void (async () => {
+  try {
+    const layout = await window.muse?.getLayout?.();
+    if (!layout) return;
+    if (layout.leftHidden) setHistoryHidden(true);
+    const small = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1100px)').matches;
+    if (typeof layout.rightHidden === 'boolean' && !small) setWorkbenchCollapsed(layout.rightHidden);
+  } catch {}
+})();
 if (typeof window.matchMedia === 'function') {
   const panelMedia = window.matchMedia('(max-width: 1100px)');
   panelMedia.addEventListener?.('change', event => setWorkbenchCollapsed(event.matches));

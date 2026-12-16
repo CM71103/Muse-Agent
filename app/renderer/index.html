@@ -294,7 +294,7 @@ input:hover,textarea:hover{background-color:var(--color-secondary)}
 
 /* History sidebar */
 .history{width:var(--sidebar-w,300px);flex-shrink:0;min-height:0;display:flex;flex-direction:column;background:var(--color-surface-sidebar);border-right:1px solid var(--color-border-soft);padding:18px 20px 16px}
-#btn-history{display:none}
+#btn-history{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:32px;height:32px;padding:0;font-size:16px}
 .brand{display:flex;align-items:baseline;gap:8px;margin-bottom:18px}
 .brand strong{font-size:16px;letter-spacing:-0.4px}
 .brand small{color:var(--color-muted-fg);font-size:11px}
@@ -1050,7 +1050,7 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
   </div>
   <nav class="navbar" aria-label="Primary">
     <div class="navbar-side left">
-      <button id="btn-history" type="button" aria-label="Open sessions and projects" aria-controls="history" aria-expanded="false" title="Sessions and projects">☰</button>
+      <button id="btn-history" type="button" aria-label="Show or hide the left panel" aria-controls="history" aria-expanded="true" title="Hide left panel (Ctrl B)">☰</button>
       <button id="btn-settings" type="button" class="icon-btn" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 7 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3 14H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 7a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg></button>
       <span class="crumb" id="crumb" data-i18n="crumb.new">New session</span>
     </div>
@@ -1144,7 +1144,7 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
   </div>
 </main>
 
-<aside id="workbench" aria-label="Workbench"><div class="workspace-stats"><div><strong id="stat-session">1</strong><span>Workspace</span></div><div><strong>Local</strong><span>Storage</span></div><div><strong id="stat-permissions">Ask</strong><span>Permissions</span></div></div><div class="inspector-heading"><strong>Agent workspace</strong><span class="count-badge" id="subagent-count" aria-live="polite">Ready</span></div><p class="inspector-hint">Follow activity, memory and session details</p>
+<aside id="workbench" aria-label="Workbench"><div class="inspector-heading"><strong>Agent workspace</strong><span class="count-badge" id="subagent-count" aria-live="polite">Ready</span></div><p class="inspector-hint">Follow activity, memory and session details</p>
   <div class="wb-tabs" role="tablist" aria-label="Workbench panels">
     <button role="tab" id="wb-tab-activity" aria-controls="wb-panel-activity" aria-selected="true" data-i18n="wb.activity">Activity</button>
     <button role="tab" id="wb-tab-memory" aria-controls="wb-panel-memory" aria-selected="false" data-i18n="wb.memory">Memory</button>
@@ -1153,15 +1153,6 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
   </div>
   <div class="wb-panels">
     <section id="wb-panel-activity" role="tabpanel" aria-labelledby="wb-tab-activity">
-      <div class="wb-heat-wrap">
-        <div class="wb-heat-head"><span data-i18n="wb.heatTitle">Session rhythm</span><small id="wb-heat-count">No sessions yet</small></div>
-        <div id="wb-heat" class="wb-heat" role="img" aria-label="Session activity over the last 15 weeks"></div>
-        <div class="wb-heat-legend"><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span>less → more</span></div>
-      </div>
-      <div class="wb-section"><div class="wb-k" data-i18n="wb.status">Status</div><div id="wb-status" class="wb-v" data-i18n="wb.idle">Idle</div></div>
-      <div class="wb-section"><div class="wb-k" data-i18n="wb.model">Model</div><div id="wb-model" class="wb-v">Choose one in Settings</div></div>
-      <div class="wb-section"><div class="wb-k" data-i18n="wb.safetyMode">Safety mode</div><div id="wb-sentinel" class="wb-v">Ask before tools run</div></div>
-      <div class="wb-section"><div class="wb-k" data-i18n="pips.memory">Memory</div><div id="wb-mem" class="wb-v">Starts with your first chat</div></div>
       <div class="wb-section"><div class="wb-k" data-i18n="wb.runs">Runs</div><div id="wb-runs" class="wb-runs"><div class="wb-runs-empty">No runs yet. Each finished run opens to the files it read and wrote, its tokens and how it ended.</div></div></div>
       <div class="wb-section"><div class="wb-k" data-i18n="wb.activityNotes">Event notes</div><div id="wb-log" class="wb-log" aria-live="polite"><div class="wb-empty">No activity yet. Send a message and every tool call, model step and approval lands here with its time.</div></div></div>
     </section>
@@ -1172,6 +1163,11 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
       <button id="wb-open-mem" class="wb-btn" data-i18n="wb.openMemDrawer">Open Memory drawer</button>
     </section>
     <section id="wb-panel-details" role="tabpanel" aria-labelledby="wb-tab-details" hidden>
+      <div class="workspace-stats"><div><strong id="stat-session">1</strong><span>Workspace</span></div><div><strong>Local</strong><span>Storage</span></div><div><strong id="stat-permissions">Ask</strong><span>Permissions</span></div></div>
+      <div class="wb-section"><div class="wb-k" data-i18n="wb.status">Status</div><div id="wb-status" class="wb-v" data-i18n="wb.idle">Idle</div></div>
+      <div class="wb-section"><div class="wb-k" data-i18n="wb.model">Model</div><div id="wb-model" class="wb-v">Choose one in Settings</div></div>
+      <div class="wb-section"><div class="wb-k" data-i18n="wb.safetyMode">Safety mode</div><div id="wb-sentinel" class="wb-v">Ask before tools run</div></div>
+      <div class="wb-section"><div class="wb-k" data-i18n="pips.memory">Memory</div><div id="wb-mem" class="wb-v">Starts with your first chat</div></div>
       <div class="wb-section"><div class="wb-k" data-i18n="wb.session">Session</div><div id="wb-session" class="wb-v" data-i18n="wb.new">New</div></div>
       <div class="wb-section"><div class="wb-k" data-i18n="wb.messages">Messages</div><div id="wb-msgs" class="wb-v">0</div></div>
       <div class="wb-section"><div class="wb-k" data-i18n="wb.toolCalls">Tool calls</div><div id="wb-tools" class="wb-v">0</div></div>
@@ -1183,6 +1179,11 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
         <div class="shortcut"><span data-i18n="wb.scNew">New session</span><kbd>Ctrl N</kbd></div>
         <div class="shortcut"><span data-i18n="wb.scExport">Export</span><kbd>Ctrl Shift E</kbd></div>
         <div class="shortcut"><span data-i18n="wb.scSettings">Settings</span><kbd>Ctrl ,</kbd></div>
+      </div>
+      <div class="wb-heat-wrap">
+        <div class="wb-heat-head"><span data-i18n="wb.heatTitle">Session rhythm</span><small id="wb-heat-count">No sessions yet</small></div>
+        <div id="wb-heat" class="wb-heat" role="img" aria-label="Session activity over the last 15 weeks"></div>
+        <div class="wb-heat-legend"><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span>less → more</span></div>
       </div>
     </section>
   </div>

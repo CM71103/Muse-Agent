@@ -14,7 +14,12 @@ function describe(name: string, args: any = {}) {
     ? `${args.path || ''}\n\n${args.content || ''}` : String(args.path || args.url || JSON.stringify(args, null, 2));
   const category = name === 'shell' ? /powershell|pwsh/i.test(input) ? 'PowerShell' : 'Terminal'
     : ['read_file','write_file','list_dir'].includes(name) ? 'Files' : name === 'web_fetch' ? 'Web' : 'Tool';
-  return {title, icon, input, category};
+  // One line naming what the step works on, so a run of reads is easy to follow.
+  const firstString = Object.values(args || {}).find(v => typeof v === 'string' && v.trim()) as string | undefined;
+  const raw = name === 'shell' ? input : String(args.path || args.url || args.query || args.pattern || firstString || '');
+  const line = raw.split('\n').find(part => part.trim()) || '';
+  const target = line.length > 96 ? line.slice(0, 95) + '…' : line;
+  return {title, icon, input, category, target};
 }
 function outputOf(result: any): string {
   if (typeof result === 'string') return result;
@@ -74,10 +79,10 @@ function create(hooks: Hooks) {
       const info = describe(event.name, event.args || {});
       const row = node('div', 'tool-row activity-card');
       const details = document.createElement('details');
-      // A running step shows its output; a finished one folds away to a line.
-      // The user's own choice is remembered, so a step somebody opened stays
-      // open.
-      details.open = !event.restored;
+      // Every step starts as one line (what it does, on what, and its state),
+      // so several reads in a row stay a short ordered list. Opening one shows
+      // its request and output; that choice is kept when the result arrives.
+      details.open = false;
       let touched = false;
       details.addEventListener('toggle', () => {
         if (details.dataset.userToggled) return;
@@ -86,7 +91,9 @@ function create(hooks: Hooks) {
       });
       const summary = document.createElement('summary');
       const head = node('div', 'tr-head');
-      const title = node('div', 'activity-title'); title.append(node('strong', 'tname', info.title), node('span', 'activity-tool-name', `${info.category} · ${event.name}`));
+      const title = node('div', 'activity-title'); const sub = node('span', 'activity-tool-name', info.target ? `${info.category} · ${info.target}` : `${info.category} · ${event.name}`);
+      sub.title = info.target ? `${info.target} (${event.name})` : event.name;
+      title.append(node('strong', 'tname', info.title), sub);
       const dot = node('span', 'tr-dot'); const status = node('span', 'activity-state', 'Running'); status.setAttribute('aria-live', 'polite');
       const duration = node('span', 'tr-dur'); const chevron = node('span', 'activity-chevron', '⌄');chevron.setAttribute('aria-hidden','true');
       head.append(node('span', 'activity-icon', info.icon), title, dot, status, duration, chevron);

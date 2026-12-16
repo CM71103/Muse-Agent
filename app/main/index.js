@@ -2522,6 +2522,27 @@ ipcMain.handle('appearance:get', (e) => {
     };
   } catch { return { ok: true, theme: 'instrument', density: 'comfortable' }; }
 });
+// Which side panels are hidden, kept like the appearance: in the profile, not web storage.
+const layoutFile = () => path.join(configDir(), 'layout.json');
+ipcMain.handle('layout:get', (e) => {
+  requireTrusted(e);
+  try {
+    const data = JSON.parse(fs.readFileSync(layoutFile(), 'utf8'));
+    return { ok: true, leftHidden: data.leftHidden === true, rightHidden: typeof data.rightHidden === 'boolean' ? data.rightHidden : null };
+  } catch { return { ok: true, leftHidden: false, rightHidden: null }; }
+});
+ipcMain.handle('layout:set', (e, patch = {}) => {
+  requireTrusted(e);
+  try {
+    let data = {};
+    try { data = JSON.parse(fs.readFileSync(layoutFile(), 'utf8')) || {}; } catch {}
+    if (typeof patch.leftHidden === 'boolean') data.leftHidden = patch.leftHidden;
+    if (typeof patch.rightHidden === 'boolean') data.rightHidden = patch.rightHidden;
+    fs.mkdirSync(configDir(), { recursive: true });
+    fs.writeFileSync(layoutFile(), JSON.stringify({ leftHidden: !!data.leftHidden, ...(typeof data.rightHidden === 'boolean' ? { rightHidden: data.rightHidden } : {}) }));
+    return { ok: true };
+  } catch (err) { return { ok: false, error: String(err && err.message || err) }; }
+});
 ipcMain.handle('appearance:set', (e, theme, density) => {
   requireTrusted(e);
   try {

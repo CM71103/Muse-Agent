@@ -497,3 +497,41 @@ button:disabled,[aria-disabled=true],select:disabled,input:disabled{cursor:not-a
 .free-chip:focus-visible{outline:2px solid var(--color-ring);outline-offset:2px}
 .free-providers .hint a,.setup-words a{color:var(--color-primary);text-decoration:underline;text-underline-offset:2px}
 .free-providers .hint:empty{display:none}
+
+/* ---------- side panels ----------
+ * Left: the chat history gets the room. The panel scrolls as one column, and
+ * Recents is no longer a short box with its own scrollbar inside it.
+ * Both panels hide and show from the top bar (☰ / Right panel), and the app
+ * keeps that choice. */
+body .sidebar-primary{gap:2px;margin-bottom:10px}
+body .sidebar-primary #btn-new{margin-bottom:6px}
+body .rail-nav-row{padding:7px 10px}
+body .sidebar-scroll #sessions-scroll{max-height:none;overflow:visible;margin:6px 0 14px}
+body .rail-foot{padding-top:8px;margin-top:8px}
+@media(min-width:531px){
+  body.history-hidden .history,body.history-hidden #sidebar-handle{display:none}
+}
+/* A small window has no room for the right panel beside the chat, so it opens
+   over the chat and closes on a click outside. */
+@media(max-width:1100px){
+  body #workbench:not(.collapsed){display:flex;position:fixed;top:46px;right:12px;bottom:12px;width:min(320px,calc(100vw - 24px));z-index:45;box-shadow:var(--shadow-floating,0 18px 48px rgb(0 0 0 / .28))}
+}
+body.focus-mode #workbench{display:none}
+/* Memory, Learning and Design as one row of small tiles, and Learn my style as
+   one line, so Recents starts near the top instead of below four full rows. */
+body .rail-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:4px;margin:0 0 6px}
+body .rail-actions > button{flex-direction:column;justify-content:center;gap:3px;min-height:50px;padding:6px 4px;text-align:center;font-size:11.5px;border-radius:var(--radius-md)}
+body .rail-actions > button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+body .rail-learn{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:6px;margin:0 0 4px}
+body .rail-learn > .rail-item{grid-column:1;padding-top:6px;padding-bottom:6px}
+body .rail-learn > .rail-link{grid-column:2;grid-row:1;margin:0;min-height:24px}
+body .rail-learn > .rail-status{grid-column:1 / -1;margin:0 0 2px 34px}
+/* The brand is already at the top of the panel. */
+body .rail-foot .rail-account{display:none}
+body .turn-steps-head{display:inline-flex;align-items:center;gap:6px}
+body .turn-steps-chevron{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;line-height:1;transition:transform var(--dur-fast) var(--ease-soft)}
+body .turn-steps[data-collapsed="1"] .turn-steps-chevron{transform:rotate(-90deg)}
+/* Event notes in every theme: the time, then what happened. */
+body #wb-log .wb-ev{display:flex;align-items:baseline;gap:8px}
+body #wb-log .wb-ev time{flex:none;color:var(--color-muted-fg);font-variant-numeric:tabular-nums}
+body #wb-log .wb-ev-text{min-width:0;overflow-wrap:anywhere}

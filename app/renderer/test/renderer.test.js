@@ -61,7 +61,7 @@ test('visual artifacts render as full-width interactive content, not a framed mi
 test('send rejection clears busy, thinking and disabled controls',async()=>{const t=setup({send:async()=>{throw Error('offline');}});await t.run("input.value='hello'; submit()");assert.equal(t.run('busy'),false);assert.equal(t.run('thinkingEl'),null);assert.equal(t.nodes.get('send').disabled,false);assert.equal(t.run('transcriptMessages[0].text'),'hello');});
 test('task status explains thinking, response writing and tool use accessibly',()=>{const t=setup();t.run('showThinking(true)');let status=t.nodes.get('transcript').children.at(-1);assert.equal(status.role,'status');assert.equal(status['aria-live'],'polite');assert.equal(status.children[0].textContent,'Thinking…');t.event({type:'delta',text:'Hello'});assert.equal(status.children[0].textContent,'Writing response…');t.event({type:'tool_call',name:'read_file',id:'tool-1',args:{}});assert.equal(status.children[0].textContent,'Using read file…');t.event({type:'done'});assert.equal(t.run('thinkingEl'),null);});
 test('design studio receives agent phases and busy transitions for live progress',()=>{const t=setup();t.run('setBusy(true)');t.event({type:'tool_call',name:'run_command',id:'tool-1',args:{}});t.event({type:'tool_result',name:'run_command',id:'tool-1',result:{ok:true}});t.event({type:'done'});assert.deepEqual(t.designEvents.map(event=>event.type),['busy','tool_call','tool_result','done','busy']);assert.equal(t.designEvents[1].name,'run_command');assert.equal(t.designEvents[0].value,true);assert.equal(t.designEvents.at(-1).value,false);});
-test('mobile sessions drawer opens and closes with matching accessible state',()=>{const t=setup();const body=t.c.document.body;assert.equal(body.classList.contains('mobile-history-open'),false);t.nodes.get('btn-history').click();assert.equal(body.classList.contains('mobile-history-open'),true);assert.equal(t.nodes.get('btn-history')['aria-expanded'],'true');t.nodes.get('history-backdrop').click();assert.equal(body.classList.contains('mobile-history-open'),false);assert.equal(t.nodes.get('btn-history')['aria-expanded'],'false');});
+test('mobile sessions drawer opens and closes with matching accessible state',()=>{const t=setup();t.run("window.matchMedia=()=>({matches:true,addEventListener(){}})");const body=t.c.document.body;assert.equal(body.classList.contains('mobile-history-open'),false);t.nodes.get('btn-history').click();assert.equal(body.classList.contains('mobile-history-open'),true);assert.equal(t.nodes.get('btn-history')['aria-expanded'],'true');t.nodes.get('history-backdrop').click();assert.equal(body.classList.contains('mobile-history-open'),false);assert.equal(t.nodes.get('btn-history')['aria-expanded'],'false');});
 test('private-read notice is concise, non-alarming and does not repeat the local path',()=>{const t=setup();t.event({type:'info',text:'sentinel: private data read (C:\\Users\\person\\Desktop\\Project\\DESIGN.md); egress now limited to allowlist'});const note=t.nodes.get('transcript').children.at(-1);assert.equal(note.className,'sysnote sentinel');assert.equal(note.role,'status');assert.match(note.textContent,/Network access is limited to approved hosts/);assert.doesNotMatch(note.textContent,/C:\\Users/);});
 test('streamed assistant text appears immediately and is replaced by the formatted final message',async()=>{const t=setup();t.event({type:'delta',text:'Fast '});t.event({type:'delta',text:'answer'});let draft=t.nodes.get('transcript').children.at(-1);assert.equal(draft.className,'msg assistant streaming-draft');assert.equal(draft.children[1].textContent,'Fast answer');t.event({type:'message',text:'Fast answer'});assert.equal(t.nodes.get('transcript').children.at(-1).className,'msg assistant');assert.equal(t.run('transcriptMessages.at(-1).text'),'Fast answer');});
 test('project scope changes from Design Studio refresh the main project label and path',async()=>{let folder='D:\\Projects\\First';const t=setup({getProjectScope:async()=>({ok:true,project:folder,projectId:'project-1'}),listProjects:async()=>[]});await new Promise(resolve=>setImmediate(resolve));assert.equal(t.nodes.get('btn-project').textContent,'First');folder='D:\\Projects\\Second';t.projectChange()();await new Promise(resolve=>setImmediate(resolve));assert.equal(t.nodes.get('btn-project').textContent,'Second');assert.equal(t.nodes.get('project-path').value,folder);});
@@ -549,4 +549,30 @@ test('every element the settings panel touches exists in the real markup',()=>{
  assert.ok(ids.size>10,'settings panel id scan found the markup ids');
  const missing=[...ids].filter(id=>!html.includes(`id="${id}"`));
  assert.deepEqual(missing,[],'settings panel ids missing from index.html');
+});
+
+test('a working turn reads in order: message, its steps as one-line cards naming their file, then Thinking last',()=>{
+ const t=setup();t.run('showThinking(true)');
+ t.event({type:'message',text:'I will read the two files.'});
+ t.event({type:'tool_call',id:'r1',name:'read_file',args:{path:'app/main/index.js'}});
+ t.event({type:'tool_call',id:'r2',name:'read_file',args:{path:'app/renderer/renderer.js'}});
+ t.event({type:'tool_result',id:'r2',name:'read_file',result:{ok:true,output:'b'}});
+ t.event({type:'delta',text:'Both files are read.'});
+ const kids=t.nodes.get('transcript').children;
+ const kinds=kids.map(n=>String(n.className||''));
+ assert.equal(kids.at(-1),t.run('thinkingEl'),'Thinking stays under the newest item');
+ // the real page gathers the cards into one "Worked for" block; this fake page keeps them flat
+ const msg=kinds.findIndex(c=>c.includes('msg assistant')&&!c.includes('streaming')),draft=kinds.findIndex(c=>c.includes('streaming-draft'));
+ const at=kids.map((n,i)=>String(n.className).includes('turn-steps')||String(n.className).includes('activity-card')?i:-1).filter(i=>i>=0);
+ assert.ok(msg>=0&&at.length&&at[0]>msg&&draft>at.at(-1),`order was ${kinds.join(' | ')}`);
+ const cards=at.flatMap(i=>String(kids[i].className).includes('activity-card')?[kids[i]]:kids[i].descendants().filter(n=>String(n.className).includes('activity-card')));
+ assert.equal(cards.length,2);
+ assert.match(cards[0].textContent,/Files · app\/main\/index\.js/);assert.match(cards[1].textContent,/Files · app\/renderer\/renderer\.js/);
+ assert.equal(cards[0].children[0].open,false,'a running step is one line');assert.equal(cards[1].children[0].open,false);
+});
+
+test('on a wide window the ☰ button hides and shows the left panel and remembers it',()=>{const saved=[];const t=setup({setLayout:async p=>{saved.push(p);return{ok:true};}});const body=t.c.document.body;
+ t.nodes.get('btn-history').click();assert.equal(body.classList.contains('history-hidden'),true);assert.equal(body.classList.contains('mobile-history-open'),false);assert.equal(t.nodes.get('btn-history')['aria-expanded'],'false');
+ t.nodes.get('btn-history').click();assert.equal(body.classList.contains('history-hidden'),false);assert.equal(t.nodes.get('btn-history')['aria-expanded'],'true');
+ assert.equal(JSON.stringify(saved),JSON.stringify([{leftHidden:true},{leftHidden:false}]));
 });

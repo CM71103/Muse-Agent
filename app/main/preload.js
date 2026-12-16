@@ -169,6 +169,8 @@ contextBridge.exposeInMainWorld('muse', {
   designSiteBounds: (rect) => ipcRenderer.invoke('design:site:bounds', rect),
   designCapture: (rect) => ipcRenderer.invoke('design:capture', rect),
   getAppearance: () => ipcRenderer.invoke('appearance:get'),
+  getLayout: () => ipcRenderer.invoke('layout:get'),
+  setLayout: (patch) => ipcRenderer.invoke('layout:set', patch),
   getWho: () => ipcRenderer.invoke('app:who'),
   windowReload: () => ipcRenderer.invoke('window:reload'),
   windowDevTools: () => ipcRenderer.invoke('window:devtools'),

@@ -184,6 +184,24 @@ app.whenReady().then(async()=>{try{
  assert.equal(await js("(document.querySelector('.files-changed .fc-list')?.textContent||'').indexOf('agent.js')>=0"),true,'the card names the files');
  await js("document.getElementById('mainlog').scrollTop=document.getElementById('mainlog').scrollHeight");
  await pause(250);await shot('turn-steps');
+ // a turn in progress reads top to bottom: what Muse said, its steps as one line each, then Thinking
+ await js("closeStepGroup();setBusy(true);showThinking(true);handleAgentEvent({type:'message',text:'I will read the main files first.'})");
+ await js("for(const [id,p] of [['w1','app/main/index.js'],['w2','app/renderer/renderer.js'],['w3','app/harness/agent.js'],['w4','README.md']])handleAgentEvent({type:'tool_call',id,name:'read_file',args:{path:p}})");
+ await js("handleAgentEvent({type:'tool_result',id:'w1',name:'read_file',result:{ok:true,output:'…'}});handleAgentEvent({type:'tool_result',id:'w2',name:'read_file',result:{ok:true,output:'…'}})");
+ await js("handleAgentEvent({type:'delta',text:'The main process owns the window, and…'})");
+ await js("document.getElementById('mainlog').scrollTop=document.getElementById('mainlog').scrollHeight");await pause(300);await shot('working-turn');
+ assert.equal(await js("document.getElementById('transcript').lastElementChild.classList.contains('thinking')"),true,'Thinking stays at the bottom');
+ assert.equal(await js("[...document.querySelectorAll('.turn-steps')].pop().querySelectorAll('details[open]').length"),0,'running steps are one line each');
+ assert.equal(await js("([...document.querySelectorAll('.turn-steps')].pop().textContent||'').indexOf('app/renderer/renderer.js')>=0"),true,'each step names its file');
+ await js("handleAgentEvent({type:'done',reason:'complete'})");await pause(200);
+ // side panels: hide the left one, and open the right one over the chat in a small window
+ await js("document.getElementById('btn-history').click()");await pause(300);await shot('left-hidden');
+ assert.equal(await js("getComputedStyle(document.getElementById('history')).display"),'none','the left panel hides');
+ await js("document.getElementById('btn-history').click()");await pause(300);
+ assert.notEqual(await js("getComputedStyle(document.getElementById('history')).display"),'none','and comes back');
+ win.setContentSize(1000,760);await pause(300);await js("setWorkbenchCollapsed(true);document.getElementById('btn-workbench-toggle').click()");await pause(400);await shot('right-overlay');
+ assert.equal(await js("getComputedStyle(document.getElementById('workbench')).position"),'fixed','a small window opens the right panel over the chat');
+ await js("setWorkbenchCollapsed(true)");win.setContentSize(1280,860);await pause(300);await js("setWorkbenchCollapsed(false)");
  // /antislop puts the rulebook in force for the session
  await js("input.value='/antislop ui'");
  await js("submit('/antislop ui')");
