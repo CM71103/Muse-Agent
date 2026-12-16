@@ -45,7 +45,7 @@ app.whenReady().then(async()=>{try{
  win.webContents.on('did-fail-load',(_e,code,description)=>errors.push(description));
  const js=code=>win.webContents.executeJavaScript(code).catch(()=>{throw Error("page step failed: "+code.slice(0,140))});
  await win.loadFile(path.join(root,'app/renderer/index.html'));win.webContents.startPainting();
- await js("document.getElementById('splash')?.remove();openSettings()");await pause(450);
+ await js("document.getElementById('splash')?.remove();setTimeout(()=>setAdvancedView(true),0);setAdvancedView(true);openSettings()");await pause(450);
  const shot=async name=>{await pause(200);fs.writeFileSync(path.join(output,name+'.png'),(await win.webContents.capturePage()).toPNG())};
  await shot(baseline?'before':'connection');
  if(!baseline){

@@ -107,7 +107,7 @@ contextBridge.exposeInMainWorld('muse', {
   selectProject: id => ipcRenderer.invoke('projects:select',id),
   browseProject: () => ipcRenderer.invoke('project:browse'),
   answerQuestion: (id, answer, cancelled) => ipcRenderer.invoke('question:respond', { id, answer, cancelled: !!cancelled }),
-  respondApproval: (id, approved) => ipcRenderer.invoke('approval:respond', { id, approved }),
+  respondApproval: (id, approved, remember) => ipcRenderer.invoke('approval:respond', { id, approved, remember: remember === true }),
   inspectApproval: (digest) => ipcRenderer.invoke('approval:inspect', digest),
   listRuns: () => ipcRenderer.invoke('runs:list'),
   inspectRun: (runId) => ipcRenderer.invoke('runs:detail', runId),

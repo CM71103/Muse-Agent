@@ -129,6 +129,17 @@ app.whenReady().then(async()=>{try{
  await pause(400);
  const shot=async name=>{await pause(250);fs.writeFileSync(path.join(output,name+'.png'),(await win.webContents.capturePage()).toPNG())};
  await js("sessionCache=[];renderSessions();renderProjects()");await shot('empty');await js('refreshSessions()');
+ // simple view: one way to each place, and the four example tasks fit above the chat box
+ assert.equal(await js("document.body.classList.contains('simple-view')"),true,'simple view is the default');
+ assert.equal(await js("['nav-dashboards','nav-pages','btn-nav-projects','tag-model','btn-project','box-toolbar-open'].every(id=>{const e=document.getElementById(id);return !e||e.offsetParent===null})"),true,'duplicates and advanced tools are hidden in simple view');
+ assert.equal(await js("(()=>{const ideas=[...document.querySelectorAll('#empty .home-idea')],c=document.getElementById('composer').getBoundingClientRect();return ideas.length===4&&ideas.every(i=>i.getBoundingClientRect().bottom<=c.top+1)})()"),true,'all four example tasks sit above the chat box');
+ await js("document.getElementById('btn-advanced').click()");await pause(250);await shot('advanced-view');
+ assert.equal(await js("document.getElementById('nav-dashboards').offsetParent!==null&&document.getElementById('advanced-label').textContent==='Hide advanced tools'"),true,'Show advanced tools brings back boards and pages');
+ await js("document.getElementById('btn-advanced').click()");await pause(150);
+ // a known error offers the button that fixes it
+ await js("reportError(new Error('LLM HTTP 429: rate limited'))");await pause(200);
+ assert.equal(await js("[...document.querySelectorAll('.sysnote .sysnote-btn')].map(b=>b.textContent).join('|')"),'Choose another model','a rate limit offers another model (no earlier message to retry yet)');
+ await js("document.getElementById('mainlog').scrollTop=document.getElementById('mainlog').scrollHeight");await shot('error-actions');await js("document.querySelectorAll('.sysnote.warn').forEach(n=>n.remove())");
  assert.equal(await js("!!document.querySelector('#empty')"),true,'empty hero should survive system notes');
  // Simulate a realistic exchange through the renderer's own event path.
  await js("addMsg('user','How do I build a release of the app?')");
@@ -273,7 +284,8 @@ app.whenReady().then(async()=>{try{
  await js("setTheme('retro')");await pause(500);await shot('theme-retro');
  await js("setTheme('shiva')");await pause(500);await shot('theme-shiva');
  await js("setTheme('dark')");await pause(300);
- await js("window.muse.__fire('onApprovalRequest',{id:'req-1',tool:'shell',args:{command:'npm run test'}});document.getElementById('mainlog').scrollTop=document.getElementById('mainlog').scrollHeight");await pause(500);await shot('approval');
+ await js("window.muse.__fire('onApprovalRequest',{id:'req-1',tool:'shell',args:{command:'npm run test'},canRemember:true});document.getElementById('mainlog').scrollTop=document.getElementById('mainlog').scrollHeight");await pause(500);await shot('approval');
+ assert.equal(await js("document.getElementById('btn-allow-session').offsetParent!==null&&/project's tests/.test(document.getElementById('approval-description').textContent)"),true,'the approval explains the command and offers Allow for this session');
  await js("window.muse.__fire('onApprovalResolved',{id:'req-1',decision:'allow'})");await pause(300);
  await js("setTheme('dark')");await pause(400);
  // the welcome screen carries the picture, so it is checked per appearance

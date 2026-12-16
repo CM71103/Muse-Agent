@@ -7,9 +7,19 @@ const labels: Record<string, [string, string]> = {
   windows_type: ['Type in window', '⌨'], windows_key: ['Press key', '⌨'], windows_scroll: ['Scroll window', '↕'],
   shell: ['Run command', '⌘'], read_file: ['Read file', '↗'], write_file: ['Write file', '✎'],
   list_dir: ['Explore folder', '▱'], web_fetch: ['Read web page', '↗'],
+  edit_file: ['Edit file', '✎'], grep: ['Search in files', '⌕'], glob: ['Find files', '⌕'],
+  web_search: ['Search the web', '⌕'], critique: ['Review the work', '◇'], spawn_agent: ['Start a helper', '◇'],
+  cite_source: ['Cite a source', '↗'], visual_render: ['Make a page', '▣'], create_dashboard: ['Make a board', '▣'],
+  research_brief: ['Write a research brief', '✎'],
 };
+// A tool without a label is named in words from its id ("list_tables" →
+// "List tables"), never as a bare "Use tool".
+function wordsOf(name: string) {
+  const words = name.replace(/^mcp__[^_]+__/, '').replace(/[_-]+/g, ' ').trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : 'Use a tool';
+}
 function describe(name: string, args: any = {}) {
-  const [title, icon] = labels[name] || [name.startsWith('mcp__') ? 'Use connected tool' : 'Use tool', '◇'];
+  const [title, icon] = labels[name] || [wordsOf(name), '◇'];
   const input = name === 'shell' ? String(args.command || '') : name === 'write_file'
     ? `${args.path || ''}\n\n${args.content || ''}` : String(args.path || args.url || JSON.stringify(args, null, 2));
   const category = name === 'shell' ? /powershell|pwsh/i.test(input) ? 'PowerShell' : 'Terminal'

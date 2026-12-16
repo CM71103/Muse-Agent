@@ -139,7 +139,7 @@ const BUNDLES = {
     /* header */
     'crumb.new': 'New session',
     'crumb.session': 'Session',
-    'crumb.working': 'WORKING…',
+    'crumb.working': 'Working…',
     'tag.loadingModel': 'Loading model',
     'tag.safetyAsk': 'Safety: ask',
     'header.focus': 'Focus',
@@ -161,7 +161,7 @@ const BUNDLES = {
     'question.skip': 'Skip',
     'composer.stop': 'Stop',
     'composer.stopping': 'Stopping…',
-    'meta.safetyNote': 'Tools ask before they act. You stay in control.',
+    'meta.safetyNote': 'Muse asks before it changes anything.',
     'meta.sendHintEnter': 'Enter to send · Shift Enter for a new line',
     'meta.sendHintCtrl': 'Ctrl / ⌘ Enter to send',
     /* workbench */

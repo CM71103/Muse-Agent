@@ -40,7 +40,7 @@ app.whenReady().then(async()=>{try{
  win.webContents.on('did-fail-load',(_e,code,description)=>errors.push(description));
  const js=code=>win.webContents.executeJavaScript(code);
  await win.loadFile(path.join(root,'app/renderer/index.html'));win.webContents.startPainting();
- await js("document.getElementById('splash')?.remove()");await pause(350);
+ await js("document.getElementById('splash')?.remove();setTimeout(()=>setAdvancedView(true),0);setAdvancedView(true)");await pause(350);
  const shot=async name=>{await pause(180);fs.writeFileSync(path.join(output,name+'.png'),(await win.webContents.capturePage()).toPNG())};
  const stripBg=()=>js("getComputedStyle(document.querySelector('.status-strip')).backgroundColor");
  const stripH=()=>js("Math.round(document.querySelector('.status-strip').getBoundingClientRect().height)");

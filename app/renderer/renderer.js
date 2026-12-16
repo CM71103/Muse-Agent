@@ -32,13 +32,53 @@ let transcriptMessages = [];
 let designUI = null;
 const prefs = { compact: false, tools: true, enter: true };
 let dialogReturnFocus = null;
-function userFacingAgentError(error) {
-  const text = String(error || 'Unknown error');
-  if (/LLM HTTP 429/i.test(text)) return 'The selected model provider reached its request limit (HTTP 429). Wait briefly or switch models, then try again.';
-  if (/LENGTH_NO_OUTPUT|used its entire \d+-token response limit|returned no text after using its \d+-token response limit/i.test(text)) return 'The model used its response limit without returning an answer. Try a non-reasoning model or increase llm.max_tokens in config.toml if your provider supports it.';
-  return text;
+// Known model and connection failures get one plain sentence and the button
+// that fixes them, instead of the raw provider error.
+function errorHelp(error) {
+  const text = String(error || '');
+  const llm = (statusCache && statusCache.llm) || {};
+  const local = /127\.0\.0\.1|localhost|\[::1\]/i.test(text + ' ' + (llm.base_url || ''));
+  if (/LLM HTTP 429|too many requests|rate.?limit/i.test(text)) return { message: 'The selected model provider reached its request limit (HTTP 429). Wait briefly or switch models, then try again.', actions: ['retry', 'model'] };
+  if (/LENGTH_NO_OUTPUT|used its entire \d+-token response limit|returned no text after using its \d+-token response limit/i.test(text)) return { message: 'The model used its response limit without returning an answer. Try a non-reasoning model or increase llm.max_tokens in config.toml if your provider supports it.', actions: ['model'] };
+  if (/No API key|LLM HTTP 40[13]\b|invalid.{0,24}api.?key|incorrect api key|unauthori[sz]ed/i.test(text)) return { message: local ? 'The model server on this computer refused the request. Check its settings, then try again.' : 'The model provider did not accept your API key. Add or check the key in Settings.', actions: ['settings'] };
+  if (/LLM HTTP 404\b|model.{0,40}(not found|does not exist|is not available)/i.test(text)) return { message: `The provider could not find the model "${llm.model || 'selected'}". Pick another model.`, actions: ['model'] };
+  if (/context.{0,24}(length|window)|maximum context|prompt is too long|too many tokens/i.test(text)) return { message: 'This conversation is now too long for the model. Start a new session, or pick a model that reads more at once.', actions: ['new', 'model'] };
+  if (/stream was cut off/i.test(text)) return { message: 'The reply was cut off before it finished. Try again.', actions: ['retry'] };
+  if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET|EAI_AGAIN|fetch failed|network error|LLM timeout/i.test(text)) return local
+    ? { message: 'Muse could not reach the model on this computer. Start Ollama or LM Studio, then try again.', actions: ['retry', 'settings'] }
+    : { message: 'Muse could not reach the model provider. Check your internet connection, then try again.', actions: ['retry', 'settings'] };
+  return null;
 }
-function reportError(e) { addSysNote(userFacingAgentError(String(e && e.message || e)), true); }
+function userFacingAgentError(error) {
+  const help = errorHelp(error);
+  return help ? help.message : String(error || 'Unknown error');
+}
+const ERROR_ACTIONS = {
+  retry: ['Try again', () => { if (lastSentText && !busy && !loadingSession && !currentApproval) void submit(lastSentText); }],
+  model: ['Choose another model', () => { const b = $('chat-model-trigger'); if (b && !b.disabled) b.click(); else void openSettings(); }],
+  settings: ['Open model settings', () => { void openSettings(); }],
+  new: ['New session', () => { $('btn-new')?.click(); }],
+};
+function addErrorNote(error) {
+  const help = errorHelp(error);
+  const note = addSysNote(help ? help.message : String(error || 'Unknown error'), true);
+  if (!help || !note) return note;
+  const row = document.createElement('span'); row.className = 'sysnote-actions';
+  for (const key of help.actions) {
+    const [label, run] = ERROR_ACTIONS[key] || [];
+    if (!label || (key === 'retry' && !lastSentText)) continue;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'sysnote-btn'; b.textContent = label;
+    b.addEventListener('click', () => { try { run(); } catch { /* the note stays readable */ } });
+    row.append(b);
+  }
+  if (row.children.length) {
+    const msg = document.createElement('span'); msg.className = 'sysnote-text'; msg.textContent = help.message;
+    note.textContent = '';
+    note.append(msg, row);
+  }
+  return note;
+}
+function reportError(e) { addErrorNote(String(e && e.message || e)); }
 function guarded(fn) { return (...args) => Promise.resolve().then(() => fn(...args)).catch(reportError); }
 /* Entrance reveal for new transcript children. WAAPI when available, class
    fallback otherwise; skipped under prefers-reduced-motion and in test DOMs. */
@@ -77,17 +117,17 @@ function renderEmpty() {
   const hero = buildHeroEmblem();
   attachSparkReplay(hero, false);
   hero.classList.add('hero-home');
-  const title = document.createElement('h1'); title.id = 'empty-title'; title.textContent = 'Every run, signed and inspectable.'; title.style.whiteSpace = 'pre-line';
-  const text = document.createElement('p'); text.className = 'empty-lead'; text.textContent = 'Commands, approvals and project memory in one ledger. Every run leaves a record behind.';
-  const eyebrow = document.createElement('p'); eyebrow.className = 'empty-eyebrow'; eyebrow.textContent = 'Muse Agent · Desktop runtime';
-  const head = document.createElement('div'); head.className = 'empty-head'; head.append(hero, eyebrow, title);
+  const title = document.createElement('h1'); title.id = 'empty-title'; title.textContent = 'What should we work on?'; title.style.whiteSpace = 'pre-line';
+  const text = document.createElement('p'); text.className = 'empty-lead'; text.textContent = 'Ask a question, or choose a folder and give Muse a task. You can undo any change it makes.';
+  const head = document.createElement('div'); head.className = 'empty-head'; head.append(hero, title);
   const ideas = document.createElement('div'); ideas.className = 'home-ideas';
-  const ideasLabel = document.createElement('p'); ideasLabel.className = 'home-ideas-label'; ideasLabel.textContent = 'Ideas for you';
+  const ideasLabel = document.createElement('p'); ideasLabel.className = 'home-ideas-label'; ideasLabel.textContent = 'Try one of these';
   ideas.append(ideasLabel);
   for (const [icon, label, task, hint] of [
-    ['M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h7A1.5 1.5 0 0 1 19 10v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 3 17z', 'Understand a project', 'List the files here and summarize the README.', 'Files & context'],
-    ['M4 6h16M4 12h16M4 18h10', 'Make a plan', 'Help me turn an idea into a practical implementation plan.', 'Think it through'],
-    ['M5 12h14M13 6l6 6-6 6', 'Review my work', 'Help me review a change. Ask which files to inspect first.', 'A fresh perspective']
+    ['M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h7A1.5 1.5 0 0 1 19 10v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 3 17z', 'Explain this project', 'Look through this folder and explain what the project does, how it is organised and how to run it.', 'Needs a folder'],
+    ['M9 12l2 2 4-4M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'Fix failing tests', 'Run the tests. If any fail, find out why and fix them, then run them again.', 'Runs the tests, then edits'],
+    ['M5 12h14M13 6l6 6-6 6', 'Review my changes', 'Look at my uncommitted changes and point out bugs, risky parts and anything missing.', 'Reads only'],
+    ['M4 6h16M4 12h16M4 18h10', 'Plan a feature', 'Help me plan a new feature: ask me what it should do, then write a short step-by-step plan.', 'Asks you first']
   ]) {
     const row = document.createElement('button'); row.className = 'home-idea';
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -100,11 +140,16 @@ function renderEmpty() {
     const gp = document.createElementNS('http://www.w3.org/2000/svg', 'path'); gp.setAttribute('d', 'M5 12h14M13 6l6 6-6 6'); go.append(gp);
     const words = document.createElement('span'); words.className = 'home-idea-words'; words.append(strong, small);
     row.append(svg, words, go);
-    row.addEventListener('click', () => { if (!busy && !loadingSession) { input.value = task; autosize(); input.focus(); } }); ideas.append(row);
+    row.addEventListener('click', () => {
+      if (busy || loadingSession) return;
+      input.value = task; autosize(); input.focus();
+      // A task about "this project" needs a folder: offer the picker first.
+      if (hint !== 'Asks you first' && $('btn-project').textContent === 'Attach folder') void pickProject();
+    }); ideas.append(row);
   }
   const setup = document.createElement('section'); setup.className = 'setup-card'; setup.hidden = true;
   setup.setAttribute('aria-labelledby', 'setup-title');
-  box.append(head, text, setup, ideas); transcript.append(box);
+  box.append(head, text, ideas, setup); transcript.append(box);
   void fillSetupCard(setup);
 }
 
@@ -836,6 +881,7 @@ function addSysNote(text, warn, cls) {
   keepThinkingLast();
   reveal(div, 6);
   scrollDown();
+  return div;
 }
 
 let thinkingEl = null;
@@ -913,7 +959,7 @@ function handleAgentEvent(ev) {
     case 'tool_call':
       setThinkingStatus(`Using ${String(ev.name || 'a tool').replace(/^mcp__[^_]+__/, '').replaceAll('_', ' ')}…`);
       if (ev.name !== 'spawn_agent') addToolRow({ id: ev.id, name: ev.name, args: ev.args });
-      wbCounters.tools++; wbUpdateDetails(); wbEvent('tool: ' + ev.name, 'tool');
+      wbCounters.tools++; wbUpdateDetails(); wbEvent(stepPhrase(ev.name, ev.args), 'tool');
       break;
     case 'tool_result':
       setThinkingStatus('Thinking…');
@@ -939,10 +985,10 @@ function handleAgentEvent(ev) {
       // real errors mid-run, which the turn will also report as error→done.
       const error = String(ev.text || '');
       clearStreamingMessage();
-      wbEvent('error: ' + ev.text, 'err');
+      wbEvent('Error: ' + userFacingAgentError(ev.text), 'err');
       if (!turnErrorsDisplayed.has(error)) {
         turnErrorsDisplayed.add(error);
-        addSysNote(userFacingAgentError(error), true);
+        addErrorNote(error);
       }
       break;
     case 'question':
@@ -959,7 +1005,7 @@ function handleAgentEvent(ev) {
       turnErrorsDisplayed = new Set();
       setBusy(true);
       showThinking(true);
-      $('crumb').textContent = t('crumb.working', 'WORKING…'); wbSetStatus(t('wb.working', 'Working…'));
+      $('crumb').textContent = t('crumb.working', 'Working…'); wbSetStatus(t('wb.working', 'Working…'));
       break;
     case 'done':
       clearStreamingMessage();
@@ -1090,6 +1136,39 @@ function addApprovalReceipt(receipt, text, denied) {
   scrollDown();
 }
 
+// What a shell command does, in a sentence, for the approval card. Only
+// well-known commands are described; anything else gets no guess.
+function explainCommand(command) {
+  const parts = String(command || '').split(/\s*(?:&&|\|\||;|\n)\s*/).map(x => x.trim()).filter(Boolean);
+  const out = [];
+  const say = text => { if (text && !out.includes(text)) out.push(text); };
+  for (const raw of parts) {
+    const c = raw.replace(/^(sudo|npx|call)\s+/i, '');
+    const lc = c.toLowerCase();
+    if (/^cd\b|^set-location\b|^pushd\b/.test(lc)) continue;
+    if (/^(npm|pnpm|yarn|bun)\s+(run\s+)?test\b|^(pytest|jest|vitest|cargo test|go test|dotnet test|mvn test|gradle test)\b|^python\s+-m\s+(pytest|unittest)\b/.test(lc)) say("Runs the project's tests. It does not change your files.");
+    else if (/^(npm|pnpm|yarn|bun)\s+(i|install|add|ci)\b|^pip3?\s+install\b|^python\s+-m\s+pip\s+install\b|^cargo\s+add\b|^go\s+get\b|^winget\s+install\b|^choco\s+install\b/.test(lc)) say('Installs packages. It downloads code from the internet and changes the project\'s dependencies.');
+    else if (/^(npm|pnpm|yarn|bun)\s+(run\s+)?(build|compile)\b|^(cargo|go|dotnet)\s+build\b|^tsc\b|^make\b/.test(lc)) say('Builds the project. It writes build output, such as a dist folder.');
+    else if (/^(npm|pnpm|yarn|bun)\s+(run\s+)?(dev|start|serve|preview)\b|^(cargo|go)\s+run\b|^python\s+-m\s+http\.server\b/.test(lc)) say('Starts the app or a local server.');
+    else if (/^(npm|pnpm|yarn|bun)\s+(run\s+)?(lint|format|fmt|typecheck)\b|^(eslint|prettier)\b/.test(lc)) say(/--fix|--write|format|fmt/.test(lc) ? 'Checks the code style and fixes what it can. It may change files.' : 'Checks the code for problems. It does not change your files.');
+    else if (/^git\s+(status|diff|log|show|branch\s*$|remote\s+-v|blame)\b/.test(lc)) say('Looks at the git history or changes. It does not change anything.');
+    else if (/^git\s+(add|commit)\b/.test(lc)) say('Saves changes in git on this computer.');
+    else if (/^git\s+push\b/.test(lc)) say('Uploads your commits to the remote repository, where others can see them.');
+    else if (/^git\s+(pull|fetch|clone)\b/.test(lc)) say('Downloads changes from a remote git repository.');
+    else if (/^git\s+(checkout|switch|reset|restore|clean|stash|rebase|merge)\b/.test(lc)) say('Changes which version of the files you have. Unsaved changes can be lost.');
+    else if (/^(rm|del|rmdir|rd|remove-item|erase)\b/.test(lc)) say('Deletes files or folders.');
+    else if (/^(mv|move|ren|rename|move-item|rename-item)\b/.test(lc)) say('Moves or renames files.');
+    else if (/^(cp|copy|xcopy|robocopy|copy-item)\b/.test(lc)) say('Copies files.');
+    else if (/^(mkdir|md|new-item)\b/.test(lc)) say('Creates a folder or file.');
+    else if (/^(ls|dir|get-childitem|gci|tree|pwd|get-location)\b/.test(lc)) say('Lists files. It does not change anything.');
+    else if (/^(cat|type|get-content|gc|head|tail|more|less|wc|find|findstr|grep|rg|select-string|sls)\b/.test(lc)) say('Reads files. It does not change anything.');
+    else if (/^(echo|write-host|write-output)\b/.test(lc) && !/>/.test(lc)) say('Prints text. It does not change anything.');
+    else if (/^(curl|wget|invoke-webrequest|iwr|invoke-restmethod|irm)\b/.test(lc)) say('Contacts a website or web service.');
+    else if (/^(node|python3?|py|deno|bun|ruby|php|pwsh|powershell)\s+\S/.test(lc)) say(`Runs ${c.split(/\s+/).slice(1).find(w => !w.startsWith('-')) || 'a script'}. What it changes depends on that script.`);
+    else if (/^(npm|pnpm|yarn|bun)\s+run\s+(\S+)/.test(lc)) say(`Runs the project's "${lc.match(/run\s+(\S+)/)[1]}" script.`);
+  }
+  return out.slice(0, 3).join(' ');
+}
 window.muse?.onApprovalRequest((req) => {
   $('approval-title').textContent = req.subagent ? `${subagentUI?.label(req.subagentId) || 'Subagent'} needs approval` : 'Your approval is required';
   currentApproval = req;
@@ -1098,7 +1177,10 @@ window.muse?.onApprovalRequest((req) => {
   const action = window.MuseActivity.describe(req.tool, req.args || {});
   $('approval-action').textContent = action.title;
   $('approval-tool').textContent = `${action.category} · ${req.tool}`;
-  $('approval-description').textContent = req.tool === 'shell' ? 'Muse wants to run this command on your device.'
+  const explained = req.tool === 'shell' ? explainCommand(req.args && req.args.command) : '';
+  const remember = $('btn-allow-session');
+  if (remember) remember.hidden = !(req.tool === 'shell' && req.canRemember && !req.subagent);
+  $('approval-description').textContent = req.tool === 'shell' ? (explained ? `Muse wants to run this command. ${explained}` : 'Muse wants to run this command on your computer. Check it before you allow it.')
     : req.tool === 'write_file' ? 'Muse wants to write the following content to this file.'
     : req.tool === 'read_file' || req.tool === 'list_dir' ? 'Muse wants to access this location.' : 'Muse wants to use this tool. Review the request before continuing.';
   $('approval-args').textContent = action.input;
@@ -1133,22 +1215,23 @@ window.muse?.onApprovalExpired((payload) => {
   updateStatusStrip();
 });
 
-async function answerApproval(approved) {
+async function answerApproval(approved, remember = false) {
   if (!currentApproval) return;
   const req = currentApproval;
   $('btn-allow').disabled = $('btn-deny').disabled = true;
   try {
-    const res = await window.muse.respondApproval(req.id, approved);
+    const res = await window.muse.respondApproval(req.id, approved, remember);
     if (!currentApproval || currentApproval.id !== req.id) return;
     if (!res || !res.ok) throw new Error(res && res.error || 'Approval response failed. Retry or deny.');
     currentApproval = null;
     approvalBox.classList.remove('active'); composer.style.display = 'flex';
     setApprovalFacts(null);
-    addApprovalReceipt(res.receipt, approved ? 'approved by you' : 'denied by you', !approved);
+    addApprovalReceipt(res.receipt, approved ? (res.remembered ? 'allowed by you for this session: this exact command runs without asking until you start a new session' : 'approved by you') : 'denied by you', !approved);
   } catch (e) { if (currentApproval && currentApproval.id === req.id) reportError(e); }
   finally { $('btn-allow').disabled = $('btn-deny').disabled = false; }
 }
 $('btn-allow').addEventListener('click', () => answerApproval(true));
+$('btn-allow-session')?.addEventListener('click', () => answerApproval(true, true));
 $('btn-deny').addEventListener('click', () => answerApproval(false));
 
 /* ---------- agent questions (human-in-the-loop) ---------- */
@@ -1382,9 +1465,11 @@ async function attachFromFileList(files) {
   } catch (e) { reportError(e); return false; }
 }
 
+let lastSentText = '';
 async function submit(textOverride) {
   const text = typeof textOverride === 'string' ? textOverride.trim() : input.value.trim();
   if (!text || loadingSession || currentApproval || switchingModel) return false;
+  if (!text.startsWith('/')) lastSentText = text;
   // /good and /bad are grades, not tasks: they never reach the agent as a
   // prompt — they record an explicit marker and let the adaptive policy act.
   const grade = /^\/(good|bad)\s*$/i.exec(text);
@@ -1439,7 +1524,7 @@ async function submit(textOverride) {
   }
   setBusy(true);
   showThinking(true);
-  $('crumb').textContent = t('crumb.working', 'WORKING…'); wbSetStatus(t('wb.working', 'Working…'));
+  $('crumb').textContent = t('crumb.working', 'Working…'); wbSetStatus(t('wb.working', 'Working…'));
   refreshStatus();
   try {
     const res = await window.muse.send(text, commandId);
@@ -1447,7 +1532,7 @@ async function submit(textOverride) {
       const error = String(res && res.error || 'No response');
       if (!turnErrorsDisplayed.has(error)) {
         turnErrorsDisplayed.add(error);
-        addSysNote(userFacingAgentError(error), true);
+        addErrorNote(error);
       }
     }
     else if (res.cancelled) addSysNote('task cancelled: partial progress kept');
@@ -2271,7 +2356,7 @@ async function loadSession(s) {
     projectHomeVisible = false; showThinking(false); subagentUI?.reset(); openCards.clear(); transcript.replaceChildren(); transcriptMessages = [];
     const events = restoredEvents; loadingSession = false;
     events.forEach(handleAgentEvent); renderEmpty();
-    activeSessionId = s.id; crumbTitle = res.title || 'Session'; $('crumb').textContent = crumbTitle; wbCounters = { msgs: 0, tools: 0 }; sessionUsage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, approximate: false }; sessionToolErrors = 0; wbUpdateDetails(); wbEvent('session loaded: ' + crumbTitle); clearRunLedger(); void loadRunLedger(); await refreshProject(); renderSessions();
+    activeSessionId = s.id; crumbTitle = res.title || 'Session'; $('crumb').textContent = crumbTitle; wbCounters = { msgs: 0, tools: 0 }; sessionUsage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, approximate: false }; sessionToolErrors = 0; wbUpdateDetails(); wbEvent(`Opened "${crumbTitle}"`); clearRunLedger(); void loadRunLedger(); await refreshProject(); renderSessions();
   } catch (e) { reportError(e); }
   finally { loadingSession = false; restoredEvents = []; setBusy(false); }
 }
@@ -2282,7 +2367,7 @@ async function newSession() {
     const res = await window.muse.reset();
     if (!res || !res.ok) throw new Error(res && res.error || 'Session reset failed');
     activeSessionId = null; crumbTitle = 'New session';
-    wbCounters = { msgs: 0, tools: 0 }; sessionUsage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, approximate: false }; sessionToolErrors = 0; wbUpdateDetails(); wbEvent('new session'); clearRunLedger();
+    wbCounters = { msgs: 0, tools: 0 }; sessionUsage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, approximate: false }; sessionToolErrors = 0; wbUpdateDetails(); wbEvent('New session'); clearRunLedger();
     input.value = ''; resetTranscript(); $('crumb').textContent = crumbTitle;
     await refreshProject(); await refreshSessions();
   } catch (e) { reportError(e); }
@@ -2337,7 +2422,7 @@ async function refreshStatus() {
   const mm = $('menubar-model'); if (mm) mm.textContent = cfg.llm.model || 'no model';
   $('tag-sentinel').textContent = `Safety: ${cfg.sentinel.mode}`;
   $('stat-permissions').textContent = cfg.sentinel.mode === 'accept_edits' ? 'Edits' : cfg.sentinel.mode === 'auto' ? 'Auto' : cfg.sentinel.mode === 'plan' ? 'Plan' : 'Ask';
-  $('mode-safety-note').textContent = cfg.sentinel.mode === 'auto' ? 'Auto runs tools and commands without approval prompts.' : cfg.sentinel.mode === 'plan' ? 'Plan mode is read-only. Side effects are blocked.' : cfg.sentinel.mode === 'accept_edits' ? 'Project edits run automatically. Other actions ask.' : 'Tools ask before they act. You stay in control.';
+  $('mode-safety-note').textContent = cfg.sentinel.mode === 'auto' ? 'Muse works without asking. Risky commands still ask first.' : cfg.sentinel.mode === 'plan' ? 'Muse only reads and plans. It will not change anything.' : cfg.sentinel.mode === 'accept_edits' ? 'Muse edits files in your folder without asking. Commands still ask.' : 'Muse asks before it changes anything.';
   $('pip-llm').classList.toggle('on', true);
   $('pip-llm').classList.toggle('blink', busy);
   $('pip-llm').title = `${cfg.llm.base_url} · ${cfg.llm.model}${cfg.llm.has_key ? '' : ' · NO KEY'}`;
@@ -2347,7 +2432,7 @@ async function refreshStatus() {
     const m = MODES.includes(cfg.sentinel.mode) ? cfg.sentinel.mode : 'ask';
     mt.classList.toggle('on', m !== 'ask');
     mt.setAttribute('aria-pressed', String(m !== 'ask'));
-    $('mode-label').textContent = `Mode: ${m}`;
+    $('mode-label').textContent = MODE_LABELS[m] || m;
     mt.title = MODE_TIPS[m] || 'Click to cycle permission modes';
   }
   $('tag-model').title = `${cfg.llm.base_url}${cfg.llm.has_key ? '' : ' · NO KEY'}`;
@@ -2373,11 +2458,17 @@ async function refreshStatus() {
 /* ---------- permission mode ---------- */
 
 const MODES = ['ask', 'accept_edits', 'plan', 'auto'];
+const MODE_LABELS = {
+  ask: 'Asks before acting',
+  accept_edits: 'Edits files on its own',
+  plan: 'Plans only, changes nothing',
+  auto: 'Runs on its own',
+};
 const MODE_TIPS = {
-  ask: 'Every side effect asks for approval. Safest.',
-  accept_edits: 'File writes inside the project folder auto-approve; shell/web still ask.',
-  plan: 'Read-only. Writes, shell and web are blocked outright.',
-  auto: 'All tools and commands run without approval. Deny rules still block matching calls.',
+  ask: 'Muse asks before it changes a file, runs a command or opens a web page. Click to change.',
+  accept_edits: 'Muse edits files in your folder without asking. Commands and web pages still ask. Click to change.',
+  plan: 'Muse only reads and plans. It cannot change files or run commands. Click to change.',
+  auto: 'Muse works without asking. Risky commands, such as deleting files, still ask. Click to change.',
 };
 
 $('mode-toggle').addEventListener('click', guarded(async () => {
@@ -3224,6 +3315,28 @@ function fmtTok(n) {
   if (!n) return '0';
   return n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n);
 }
+// One short line per step, in words: "Read config.ts", "Ran npm test".
+function stepPhrase(name, args) {
+  const a = args || {};
+  const base = v => String(v || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop();
+  const clip = (v, n = 48) => { const t = String(v || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+  const host = u => { try { return new URL(String(u)).hostname; } catch { return clip(u, 40); } };
+  switch (name) {
+    case 'read_file': return a.path ? `Read ${base(a.path)}` : 'Read a file';
+    case 'write_file': return a.path ? `Wrote ${base(a.path)}` : 'Wrote a file';
+    case 'edit_file': return a.path ? `Edited ${base(a.path)}` : 'Edited a file';
+    case 'list_dir': return a.path ? `Looked in ${base(a.path) || a.path}` : 'Looked in the folder';
+    case 'grep': return a.pattern ? `Searched files for "${clip(a.pattern, 32)}"` : 'Searched the files';
+    case 'glob': return a.pattern ? `Found files matching ${clip(a.pattern, 32)}` : 'Found files';
+    case 'shell': return a.command ? `Ran ${clip(a.command)}` : 'Ran a command';
+    case 'web_fetch': return a.url ? `Opened ${host(a.url)}` : 'Opened a web page';
+    case 'web_search': return a.query ? `Searched the web for "${clip(a.query, 36)}"` : 'Searched the web';
+    case 'critique': return 'Reviewed the work';
+    case 'spawn_agent': return 'Started a helper';
+  }
+  const words = String(name || 'a tool').replace(/^mcp__[^_]+__/, '').replace(/_/g, ' ').trim();
+  return 'Used ' + words;
+}
 function wbEvent(text, kind) {
   if (!wbLogEl) return;
   wbLogEl.querySelector('.wb-empty')?.remove();
@@ -3766,6 +3879,7 @@ const MENUS = {
     { label: 'Search actions', hint: 'Ctrl K', run: () => openPalette() },
     { sep: true },
     { label: 'Attach a folder', run: () => $('btn-project').click() },
+    { label: 'Show or hide advanced tools', run: () => setAdvancedView(!advancedView, true) },
     { label: 'Leave the folder', run: () => $('btn-leave-project').click(), when: () => !$('btn-leave-project').hidden },
     { sep: true },
     { label: 'Memory', run: () => openMemory() },
@@ -3913,6 +4027,10 @@ async function refreshProject() {
     const btn = $('btn-project');
     btn.textContent = p ? short : 'Attach folder';
     btn.title = p ? `Working folder: ${p}` : 'Choose the folder Muse should work in';
+    const folderLabel = $('composer-project-label');
+    if (folderLabel) folderLabel.textContent = p ? short : 'Choose a folder to work in';
+    const folderBtn = $('composer-project');
+    if (folderBtn) { folderBtn.title = p ? `Working folder: ${p}. Click to change it.` : 'Choose the folder Muse should work in'; folderBtn.classList.toggle('has-folder', !!p); }
     $('btn-normal-chat').setAttribute('aria-pressed', String(!activeProjectId));
     $('btn-leave-project').hidden = !p && !activeProjectId;
     const pathEl = $('project-path');
@@ -3927,8 +4045,8 @@ async function pickProject() {
   const res = await window.muse.browseProject();
   if (!res || (!res.ok && res.error !== 'cancelled')) { addSysNote(`project: ${res && res.error || 'could not set folder'}`, true); return; }
   if (res.ok) {
-    wbEvent('project: ' + (res.project || 'none'));
-    addSysNote(`project set: ${res.project}: reads inside it are automatic`);
+    wbEvent('Folder: ' + (res.project || 'none'));
+    addSysNote(`Working in ${res.project}. Muse can read files here without asking.`);
   }
   refreshProject();
 }
@@ -3943,7 +4061,7 @@ async function leaveProject() {
     if (!res || !res.ok) throw new Error(res && res.error || 'Could not leave project');
     await newSession();
     await refreshProject();
-    wbEvent('normal chat: no project selected');
+    wbEvent('Left the folder: general chat');
   } catch (e) { reportError(e); }
 }
 $('btn-leave-project').addEventListener('click', leaveProject);
@@ -4434,7 +4552,7 @@ async function runResearchBrief(topic) {
   addMsg('user', `research brief: ${topic}`);
   setBusy(true);
   showThinking(true);
-  $('crumb').textContent = 'RESEARCHING…';
+  $('crumb').textContent = 'Researching…';
   const stageLines = [];
   const off = window.muse.onResearchStage ? window.muse.onResearchStage(({ stage, data }) => {
     const fn = RESEARCH_STAGE_TEXT[stage];
@@ -4457,7 +4575,7 @@ async function runResearchBrief(topic) {
     try { off && off(); } catch { /* listener already gone */ }
     setBusy(false);
     showThinking(false);
-    $('crumb').textContent = t('crumb.ready', 'READY');
+    $('crumb').textContent = activeSessionId ? crumbTitle : t('crumb.new', 'New session');
     refreshStatus();
   }
 }
@@ -4876,13 +4994,29 @@ try {
   }
 } catch {}
 setWorkbenchCollapsed(typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1100px)').matches);
+// Simple view is the default: chat, folder and model. Boards, pages, desktops,
+// the learning and design studios and the status strip wait behind "Show
+// advanced tools", which is remembered in the profile like the side panels.
+let advancedView = false;
+function setAdvancedView(on, remember = false) {
+  advancedView = !!on;
+  document.body.classList.toggle('simple-view', !advancedView);
+  const b = $('btn-advanced');
+  if (b) { b.setAttribute('aria-pressed', String(advancedView)); b.title = advancedView ? 'Hide boards, pages, desktops and other advanced tools' : 'Show boards, pages, desktops, learning and design tools'; }
+  const l = $('advanced-label'); if (l) l.textContent = advancedView ? 'Hide advanced tools' : 'Show advanced tools';
+  if (remember) { try { window.muse?.setLayout?.({ advanced: advancedView }); } catch {} }
+}
+setAdvancedView(false);
+$('btn-advanced')?.addEventListener('click', () => setAdvancedView(!advancedView, true));
 void (async () => {
   try {
     const layout = await window.muse?.getLayout?.();
     if (!layout) return;
+    setAdvancedView(layout.advanced === true);
     if (layout.leftHidden) setHistoryHidden(true);
     const small = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1100px)').matches;
     if (typeof layout.rightHidden === 'boolean' && !small) setWorkbenchCollapsed(layout.rightHidden);
+    else if (!layout.advanced && !small) setWorkbenchCollapsed(true);
   } catch {}
 })();
 if (typeof window.matchMedia === 'function') {

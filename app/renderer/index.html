@@ -980,6 +980,7 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
     <button id="btn-nav-boards" class="rail-nav-row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7v7H4zM13 5h7v4h-7zM13 12h7v7h-7zM4 15h7v4H4z"/></svg><span data-i18n="nav.boards">Boards</span></button>
     <button id="btn-nav-artifacts" class="rail-nav-row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v5H4zM4 13h7v5H4zM13 13h7v5h-7z"/></svg><span data-i18n="nav.pages">Pages</span></button>
     <button id="btn-nav-customize" class="rail-nav-row"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg><span data-i18n="rail.appearance">Appearance</span></button>
+    <button id="btn-advanced" class="rail-nav-row rail-advanced" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span id="advanced-label">Show advanced tools</span></button>
   </nav>
   <button id="btn-create-project" class="project-create-trigger" aria-expanded="false" aria-controls="project-create"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h7A1.5 1.5 0 0 1 19 10v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 3 17z"/></svg><span>New project</span></button>
   <form id="project-create" class="project-create-form" hidden>
@@ -1030,7 +1031,7 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
   </section>
   </div>
   <div class="rail-foot"><div class="rail-account"><span class="rail-account-mark" aria-hidden="true">✳</span><span class="rail-account-name" id="rail-account-name">Muse</span></div>
-    <button class="switchrow" id="mode-toggle" aria-pressed="false" title="Click to cycle permission modes"><span id="mode-label">Mode: ask</span></button>
+    <button class="switchrow" id="mode-toggle" aria-pressed="false" title="Click to change how much Muse asks first"><span id="mode-label">Asks before acting</span></button>
     <div class="pips"><div class="pip" id="pip-llm"></div><div class="pip" id="pip-sent"></div><div class="pip" id="pip-mem"></div></div>
     <div class="pips-labels"><i data-i18n="pips.model">Model</i><i data-i18n="pips.safety">Safety</i><i data-i18n="pips.memory">Memory</i></div>
   </div>
@@ -1096,7 +1097,7 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
       </div>
       <div class="inputwrap">
         <textarea id="input" aria-label="Task for Muse" aria-autocomplete="list" aria-controls="slash-list" aria-expanded="false" rows="2" data-i18n-placeholder="composer.placeholder" placeholder="What would you like to work on?"></textarea>
-        <div class="composer-model-control"><button type="button" id="chat-model-trigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-menu-chat" disabled><span id="chat-model-label">Choose model</span><span class="chev" aria-hidden="true">⌄</span></button><button id="box-toolbar-open" type="button" aria-haspopup="dialog" aria-controls="box-panel" aria-expanded="false">Box</button><span id="chat-model-status" role="status"></span></div>
+        <div class="composer-model-control"><button type="button" id="chat-model-trigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-menu-chat" disabled><span id="chat-model-label">Choose model</span><span class="chev" aria-hidden="true">⌄</span></button><button id="box-toolbar-open" type="button" aria-haspopup="dialog" aria-controls="box-panel" aria-expanded="false">Cloud PC</button><span id="chat-model-status" role="status"></span></div>
         <button id="btn-attach" type="button" aria-label="Attach a PDF or image" title="Attach a PDF or image (text is extracted locally)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         <button id="btn-cancel-turn" aria-label="Stop the current task" style="display:none" data-i18n="composer.stop">Stop</button>
         <button id="send" data-i18n="composer.send">Send</button>
@@ -1121,8 +1122,9 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
         <span class="permission-record-note" id="approval-record-note"></span>
       </p>
       <div class="a-actions">
-        <span>Allow once applies to this request.</span>
+        <span>Allow once covers only this request.</span>
         <button id="btn-deny" data-i18n="approval.deny">Deny</button>
+        <button id="btn-allow-session" type="button" hidden title="Run this exact command again without asking, until you start a new session">Allow for this session</button>
         <button id="btn-allow" data-i18n="approval.allowOnce">Allow once</button>
       </div>
     </div>
@@ -1137,7 +1139,7 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
       </div>
     </div>
     <div class="composer-meta">
-      <span id="mode-safety-note" data-i18n="meta.safetyNote">Tools ask before they act. You stay in control.</span>
+      <span id="mode-safety-note" data-i18n="meta.safetyNote">Muse asks before it changes anything.</span>
       <span id="send-hint" data-i18n="meta.sendHint">Enter to send · Shift Enter for a new line</span>
     </div>
   </footer>

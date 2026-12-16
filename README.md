@@ -136,7 +136,15 @@ A turn reads in the order it happened:
 3. **The answer**, as plain text under a small MUSE label.
 4. **A files-changed card**, when the turn wrote anything, with the file names and one Undo action.
 
-The composer is one container: the request on top, the controls underneath (attach, Box, Sandbox, the model, Stop, Send). Stop really stops: the running tool, the provider call and the queued messages all respect the cancel.
+The composer is one container: the request on top, the controls underneath (the model, attach, Stop, Send), and the folder bar under it. Stop really stops: the running tool, the provider call and the queued messages all respect the cancel.
+
+### Simple view and advanced tools
+
+Muse opens in a simple view: chat, a folder and a model. Each thing lives in one place. The tabs at the top move between Chat, Projects, Activity and Memory. You pick the model in the chat box and the folder in the bar under it. The empty screen offers four example tasks to start from, and the activity list names each step in words, such as "Read config.ts" or "Ran npm test".
+
+**Show advanced tools** in the sidebar brings back Boards, Pages, the Cloud PC (Box), Sandbox and Windows desktop controls, the Learning and Design studios and the status strip. The choice is kept in your profile.
+
+When the model or the connection fails, the note says what happened in one sentence and carries the button that fixes it: **Try again**, **Choose another model**, **Open model settings** or **New session**.
 
 The rail on the right is an inspector. It shows the status, the model, the safety mode, the memory layer, and the live activity of the session.
 
@@ -169,6 +177,8 @@ Change the mode from the sidebar. Every registered tool call passes through the 
 | **Auto** | Registered file tools can run anywhere, including outside the selected folder. | Tools, shell, MCP and delegation run without prompts. |
 
 Deny rules apply in every mode, and unknown tools are rejected.
+
+A command approval describes well-known commands in a sentence ("Runs the project's tests. It does not change your files."). Next to **Allow once**, **Allow for this session** lets that exact command run again without asking until you start a new session. It is not offered for high-risk commands (deletion, system changes, pipe-to-shell) or for subagent requests, and deny rules and Plan mode still block it.
 
 ![A permission request showing the exact command, the full request details, and a one-time Allow or Deny choice](docs/images/muse-approval.png)
 

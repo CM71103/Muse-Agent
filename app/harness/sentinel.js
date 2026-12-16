@@ -115,6 +115,24 @@ class Sentinel {
     this.approver = opts.approver || null;
     this.grants = [];            // [{root}] absolute normalized paths
     this.expiryListeners = new Set();
+    // Exact shell commands the user allowed for the rest of this session.
+    this.remembered = new Set();
+  }
+
+  // Only an exact, ordinary shell command can be remembered. High-risk
+  // commands (deletion, system change, pipe-to-shell) always ask again.
+  rememberKey(request) {
+    if (!request || request.tool !== 'shell' || request.subagent) return null;
+    const command = String((request.args && request.args.command) || '').trim();
+    if (!command || command.length > 2000 || highRiskShell(command)) return null;
+    return command;
+  }
+
+  remember(request) {
+    const key = this.rememberKey(request);
+    if (!key) return false;
+    this.remembered.add(key);
+    return true;
   }
 
   setMode(m) {
@@ -209,6 +227,12 @@ class Sentinel {
     const isDesktopRead = request.tool === 'windows_screenshot' || request.tool === 'sandbox_screenshot';
     if (!isRead && !sideEffect && !isMcp && !isSpawn && !isDesktopRead && !isCritique) {
       return { decision: 'deny', reason: `unknown tool "${request.tool}" (fail closed)` };
+    }
+    // An exact command the user allowed for this session runs again without
+    // asking. Deny rules above still win, and plan mode still blocks it.
+    if (this.mode !== 'plan' && this.remembered.size) {
+      const key = this.rememberKey(request);
+      if (key && this.remembered.has(key)) return { decision: 'allow', reason: 'you allowed this exact command for this session' };
     }
     if (this.mode === 'auto') {
       // -- INVARIANT 2: high-risk commands ask even in auto mode. "Auto"

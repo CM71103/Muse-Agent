@@ -576,3 +576,49 @@ body #wb-log .wb-ev-text{min-width:0;overflow-wrap:anywhere}
 .you-add{display:flex;gap:8px}
 .you-add input{flex:1;min-width:0}
 #you-state{font-size:12px;color:var(--color-muted-fg)}
+
+/* ---- One place for each thing ----
+   The top tabs are the way between Chat, Projects, Activity, Memory, Boards
+   and Pages; the sidebar rows that repeated them are gone. The model is
+   chosen in the chat box and the folder in the bar under it, so the header
+   copies are hidden too (their ids stay for the code that updates them). */
+#btn-nav-projects,#btn-nav-boards,#btn-nav-artifacts,#btn-memory,
+#tag-model,#tag-sentinel,#menubar-model,#btn-project{display:none!important}
+
+/* ---- Simple view (the default) ----
+   Chat, folder and model. "Show advanced tools" in the sidebar brings back
+   boards, pages, the desktops, the learning and design studios and the
+   status strip. */
+body.simple-view #nav-dashboards,body.simple-view #nav-pages,
+body.simple-view #learning-open,body.simple-view #design-open,body.simple-view #rail-actions,
+body.simple-view #box-toolbar-open,body.simple-view #sandbox-toolbar-open,body.simple-view #windows-toolbar-open,
+body.simple-view #status-strip{display:none!important}
+.rail-nav-row.rail-advanced{color:var(--color-muted-fg);font-size:12.5px}
+.rail-nav-row.rail-advanced[aria-pressed="true"]{color:var(--color-foreground)}
+
+/* The folder bar names the folder once one is chosen. */
+.composer-project.has-folder{color:var(--color-foreground)}
+
+/* Approvals: readable footnote, and the session allow next to Allow once. */
+#approval .a-actions > span{font-size:11px;line-height:1.45}
+#btn-allow-session{color:var(--color-foreground);border:1px solid var(--color-border);background:transparent;border-radius:9px;min-height:37px;font-size:11px;padding:9px 14px}
+#btn-allow-session:hover{background:var(--color-secondary)}
+#btn-allow-session[hidden]{display:none}
+@media (max-width:600px){#approval .a-actions{flex-wrap:wrap}#approval .a-actions > span{flex-basis:100%;max-width:none}}
+
+/* Errors carry the button that fixes them. */
+.sysnote-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.sysnote-btn{font:inherit;font-size:11.5px;font-weight:600;padding:5px 10px;border-radius:7px;border:1px solid var(--color-border);background:var(--color-background);color:var(--color-foreground);cursor:pointer}
+.sysnote-btn:hover{background:var(--color-secondary)}
+.sysnote:has(.sysnote-actions){border-radius:12px}
+
+/* Setup card: finished steps shrink to one line so the card stays short. */
+.setup-step.is-done{padding:7px 0}
+.setup-step.is-done .setup-words p{display:none}
+
+/* Example tasks sit two by two on a wide screen, so all four fit above the
+   chat box; on a narrow one they stack. */
+@media (min-width:760px){
+  #empty .home-ideas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px;row-gap:4px;width:100%}
+  #empty .home-ideas .home-ideas-label{grid-column:1/-1}
+}

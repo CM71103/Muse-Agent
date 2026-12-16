@@ -100,7 +100,7 @@ app.whenReady().then(async()=>{try{
  const js=async code=>{try{return await win.webContents.executeJavaScript(code)}catch(e){console.error('JS STEP FAILED:',code.slice(0,140));throw e}};
  const fixture=${JSON.stringify(pathToFileURL(path.join(output, 'fixture.html')).href)};
  await win.loadFile(path.join(root,'app/renderer/index.html'),{query:{fixture}});win.webContents.startPainting();
- await js("document.getElementById('splash')?.remove();setTheme('light')");
+ await js("document.getElementById('splash')?.remove();setTimeout(()=>setAdvancedView(true),0);setAdvancedView(true);setTheme('light')");
  await js("document.getElementById('design-open').click()");await pause(500);
  const shot=async name=>{await pause(250);fs.writeFileSync(path.join(output,name+'.png'),(await win.webContents.capturePage()).toPNG())};
  await shot('empty');

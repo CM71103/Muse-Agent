@@ -509,12 +509,13 @@ async function mkAgent(opts = {}) {
       try { record = approvalRecord.publicRecord(built, approvalSigningKey()); }
       catch (error) { console.error('approval signing failed:', error && error.message); }
       const entry = {
-        resolve, request, record: built, sessionId: a && a.sessionId,
+        resolve, request, record: built, sessionId: a && a.sessionId, agent: a,
         finish: (decision) => recordApproval(entry, decision),
       };
       pendingApprovals.set(id, entry);
       notify('Muse needs approval', `Tool "${request.tool}" is waiting for you${request.subagent ? ' (subagent)' : ''}`);
-      send('approval-request', { id, tool: request.tool, args: request.args, subagent: !!request.subagent, subagentId: request.subagentId, record });
+      const canRemember = !!(a && a.sentinel && typeof a.sentinel.rememberKey === 'function' && a.sentinel.rememberKey(request));
+      send('approval-request', { id, tool: request.tool, args: request.args, subagent: !!request.subagent, subagentId: request.subagentId, record, canRemember });
     }),
     questionAsker: (q) => new Promise((resolve) => {
       const id = crypto.randomUUID();
@@ -1252,14 +1253,20 @@ ipcMain.handle('voice:reset', (e) => {
   return require('../harness/voice').reset();
 });
 
-ipcMain.handle('approval:respond', async (e, { id, approved }) => {
+ipcMain.handle('approval:respond', async (e, { id, approved, remember }) => {
   requireTrusted(e);
   const p = pendingApprovals.get(String(id || ''));
   if (!p) return { ok: false, error: 'stale approval' };
   pendingApprovals.delete(String(id));
+  // "Allow for this session" remembers this exact command on this agent's
+  // sentinel only. A new session builds a new agent, so it never outlives it.
+  let remembered = false;
+  if (approved && remember === true) {
+    try { remembered = !!(p.agent && p.agent.sentinel && p.agent.sentinel.remember(p.request)); } catch { remembered = false; }
+  }
   const receipt = recordApproval(p, { decision: approved ? 'allow' : 'deny', decidedBy: 'user' });
   p.resolve(!!approved);
-  return { ok: true, receipt };
+  return { ok: true, receipt, remembered };
 });
 
 // Verify one approval record against the install key. The renderer can show
@@ -2549,8 +2556,8 @@ ipcMain.handle('layout:get', (e) => {
   requireTrusted(e);
   try {
     const data = JSON.parse(fs.readFileSync(layoutFile(), 'utf8'));
-    return { ok: true, leftHidden: data.leftHidden === true, rightHidden: typeof data.rightHidden === 'boolean' ? data.rightHidden : null };
-  } catch { return { ok: true, leftHidden: false, rightHidden: null }; }
+    return { ok: true, leftHidden: data.leftHidden === true, rightHidden: typeof data.rightHidden === 'boolean' ? data.rightHidden : null, advanced: data.advanced === true };
+  } catch { return { ok: true, leftHidden: false, rightHidden: null, advanced: false }; }
 });
 ipcMain.handle('layout:set', (e, patch = {}) => {
   requireTrusted(e);
@@ -2559,8 +2566,9 @@ ipcMain.handle('layout:set', (e, patch = {}) => {
     try { data = JSON.parse(fs.readFileSync(layoutFile(), 'utf8')) || {}; } catch {}
     if (typeof patch.leftHidden === 'boolean') data.leftHidden = patch.leftHidden;
     if (typeof patch.rightHidden === 'boolean') data.rightHidden = patch.rightHidden;
+    if (typeof patch.advanced === 'boolean') data.advanced = patch.advanced;
     fs.mkdirSync(configDir(), { recursive: true });
-    fs.writeFileSync(layoutFile(), JSON.stringify({ leftHidden: !!data.leftHidden, ...(typeof data.rightHidden === 'boolean' ? { rightHidden: data.rightHidden } : {}) }));
+    fs.writeFileSync(layoutFile(), JSON.stringify({ leftHidden: !!data.leftHidden, ...(typeof data.rightHidden === 'boolean' ? { rightHidden: data.rightHidden } : {}), advanced: !!data.advanced }));
     return { ok: true };
   } catch (err) { return { ok: false, error: String(err && err.message || err) }; }
 });

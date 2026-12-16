@@ -34,7 +34,7 @@ win=new BrowserWindow({width:1280,height:820,useContentSize:true,show:false,webP
 win.webContents.on('console-message',event=>{if(event.level==='error')errors.push(event.message)});win.webContents.on('did-fail-load',(_event,code,description)=>errors.push(code+': '+description));
 const js=code=>win.webContents.executeJavaScript(code),click=async id=>{await js('document.getElementById('+JSON.stringify(id)+').click()');await pause(100)};
 const shot=async name=>{await pause(200);fs.writeFileSync(path.join(output,name+'.png'),(await win.webContents.capturePage()).toPNG())};
-await win.loadFile(path.join(root,'app/renderer/index.html'));win.webContents.startPainting();await js("document.getElementById('splash')?.remove()");await pause(300);
+await win.loadFile(path.join(root,'app/renderer/index.html'));win.webContents.startPainting();await js("document.getElementById('splash')?.remove();setTimeout(()=>setAdvancedView(true),0);setAdvancedView(true)");await pause(300);
 assert.equal(await js("typeof MuseSandbox.create"),'function');
 if(!composerOnly){await js('window.sandboxFixture.setFrame('+JSON.stringify(pixels)+')');await click('sandbox-toolbar-open');
 assert.equal(await js("document.getElementById('sandbox-backdrop').hidden"),false);assert.equal(await js("document.getElementById('sandbox-create').disabled"),true);await shot('setup-dark');

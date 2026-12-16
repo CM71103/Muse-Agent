@@ -28,7 +28,7 @@ app.whenReady().then(async()=>{try{
  win.webContents.on('console-message',event=>{if(event.level==='error')errors.push(event.message)});
  const js=code=>win.webContents.executeJavaScript(code);
  await win.loadFile(path.join(source,'app/renderer/index.html'));win.webContents.startPainting();
- await js("document.getElementById('splash')?.remove();document.getElementById('sandbox-toolbar-open').click()");
+ await js("document.getElementById('splash')?.remove();setTimeout(()=>setAdvancedView(true),0);setAdvancedView(true);document.getElementById('sandbox-toolbar-open').click()");
  const deadline=Date.now()+15000;while(Date.now()<deadline){if(await js("document.getElementById('sandbox-frame').naturalWidth>0"))break;await pause(250)}
  assert.ok(await js("document.getElementById('sandbox-frame').naturalWidth>0"),'Real guest pixels must arrive through production IPC/preload');
  assert.equal(await js("document.getElementById('sandbox-target').textContent"),'Agent: sandbox');
