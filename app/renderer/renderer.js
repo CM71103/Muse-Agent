@@ -484,10 +484,28 @@ function addMsg(role, text) {
 
 let streamingMessageEl = null;
 let streamingMessageBody = null;
+// The draft is formatted while it streams, with the same markdown renderer as
+// the final message: line breaks, lists, headings and code blocks take shape as
+// they arrive instead of the reply showing as one run-on paragraph until the
+// end. Re-rendering is capped at one pass per STREAM_RENDER_MS, so a long
+// answer does not re-parse on every token.
+const STREAM_RENDER_MS = 80;
+let streamingRaw = '';
+let streamingTimer = null;
+let streamingRenderedAt = 0;
+function flushStreamingRender() {
+  if (streamingTimer) { clearTimeout(streamingTimer); streamingTimer = null; }
+  if (!streamingMessageBody) return;
+  streamingMessageBody.replaceChildren();
+  renderMarkdown(streamingMessageBody, streamingRaw);
+  streamingRenderedAt = Date.now();
+}
 function clearStreamingMessage() {
+  if (streamingTimer) { clearTimeout(streamingTimer); streamingTimer = null; }
   streamingMessageEl?.remove();
   streamingMessageEl = null;
   streamingMessageBody = null;
+  streamingRaw = '';
 }
 function appendStreamingText(text) {
   if (!text) return;
@@ -501,7 +519,10 @@ function appendStreamingText(text) {
     transcript.append(streamingMessageEl);
     keepThinkingLast();
   }
-  streamingMessageBody.textContent += text;
+  streamingRaw += text;
+  const wait = STREAM_RENDER_MS - (Date.now() - streamingRenderedAt);
+  if (wait <= 0) flushStreamingRender();
+  else if (!streamingTimer) streamingTimer = setTimeout(() => { streamingTimer = null; flushStreamingRender(); scrollDown(); }, wait);
   scrollDown();
 }
 

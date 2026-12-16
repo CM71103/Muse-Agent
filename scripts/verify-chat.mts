@@ -193,6 +193,10 @@ app.whenReady().then(async()=>{try{
  assert.equal(await js("document.getElementById('transcript').lastElementChild.classList.contains('thinking')"),true,'Thinking stays at the bottom');
  assert.equal(await js("[...document.querySelectorAll('.turn-steps')].pop().querySelectorAll('details[open]').length"),0,'running steps are one line each');
  assert.equal(await js("([...document.querySelectorAll('.turn-steps')].pop().textContent||'').indexOf('app/renderer/renderer.js')>=0"),true,'each step names its file');
+ // a reply mid-stream is already formatted: headings, a list and an open code block
+ await js("clearStreamingMessage();{const B=String.fromCharCode(96),N=String.fromCharCode(10);handleAgentEvent({type:'delta',text:['### 1. Imports','','The endpoint needs three things:','','1. FastAPI itself','2. A request model','','',B+B+B+'python','from fastapi import FastAPI','from pydantic import BaseModel'].join(N)})}");await pause(300);
+ await js("document.getElementById('mainlog').scrollTop=document.getElementById('mainlog').scrollHeight");await pause(200);await shot('streaming-format');
+ assert.equal(await js("!!document.querySelector('.streaming-draft .codeblock')&&!!document.querySelector('.streaming-draft ol')&&!document.querySelector('.streaming-draft').textContent.includes(String.fromCharCode(96,96,96))"),true,'a streaming reply is formatted as it arrives');
  await js("handleAgentEvent({type:'done',reason:'complete'})");await pause(200);
  // side panels: hide the left one, and open the right one over the chat in a small window
  await js("document.getElementById('btn-history').click()");await pause(300);await shot('left-hidden');
