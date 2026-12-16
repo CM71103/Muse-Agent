@@ -175,6 +175,8 @@ contextBridge.exposeInMainWorld('muse', {
   personalAdd: (text) => ipcRenderer.invoke('personal:add', text),
   personalRemove: (id) => ipcRenderer.invoke('personal:remove', id),
   personalForget: (query) => ipcRenderer.invoke('personal:forget', query),
+  lessonsList: () => ipcRenderer.invoke('lessons:list'),
+  lessonsRemove: (id) => ipcRenderer.invoke('lessons:remove', id),
   setLayout: (patch) => ipcRenderer.invoke('layout:set', patch),
   getWho: () => ipcRenderer.invoke('app:who'),
   windowReload: () => ipcRenderer.invoke('window:reload'),

@@ -2,9 +2,9 @@
 // run-log.js — what one run touched, kept long enough to inspect later.
 // The harness tracks file tools here (read_file / write_file); the checkpoint
 // pins the hash each written file was left in, so a detail pane can say
-// whether the file still holds that state. Shell commands are not tracked —
-// their edits have no pre-image hook (same limit as undo), so the pane says so
-// instead of guessing.
+// whether the file still holds that state. Shell commands count in git
+// projects (shell-snapshot.js); outside git they are not tracked, and the pane
+// says so instead of guessing.
 // Facts land in the session's durable run receipts and in the `done` event,
 // so a row survives a restart and is read from disk, never reconstructed.
 

@@ -176,6 +176,16 @@ Deny rules apply in every mode, and unknown tools are rejected.
 
 Subagents share the parent's live permission policy while keeping their own model context, and a child agent cannot spawn further children.
 
+### Undo
+
+Every run that changes files can be undone: from the card under the answer, or later from the run's row in **Activity → Runs**. In a git project this includes files changed by shell commands; outside git, and for files git ignores, only Muse's own file edits are covered. Undo never overwrites later work: a file changed again after the run is left as it is and reported.
+
+### Long tasks and goal mode
+
+A few checks keep long runs on track. A call that failed twice with the same arguments is not sent a third time. A reply that explains an error instead of fixing it is sent back once to try the fix. A new notes or summary file that you did not ask for is refused (the explanation belongs in the answer). Three steps before the step limit, Muse is asked to finish at a clean point and say what is left.
+
+`/goal <what you want>` keeps Muse working until the result is shown to be met. Muse first writes two to six "done when" criteria, then works in rounds. After each round the app runs the check commands itself, through the same approval gate as any command, and a separate model call judges the criteria no command can prove, from the evidence only. Muse saying "done" does not count. Add `--check "npm test"` to name the proof yourself, and `--rounds 8` to allow more rounds (default 5, up to 12). It stops when every criterion is met, when the rounds run out, when two rounds in a row change nothing, or when you press Stop, and ends with a list of each criterion and how it was checked. Goal mode needs a project folder.
+
 ---
 
 ## What Muse remembers
@@ -193,6 +203,12 @@ Embeddings come from the built-in BGE-small model, which runs on your computer, 
 ### About you
 
 **Settings → You** holds what Muse should know about you and how you want answers, plus an **Answer detail** choice (Brief, Balanced, Detailed). It applies in every chat, with or without a folder, and outranks the learned answer style. Say "remember that …" in any chat (or `/remember …`) to add a fact, and "forget …" to remove one; the tab lists each item with a Delete button. Muse never adds to it on its own. It is kept in `personal.json` in your profile, on this computer, and reaches the model only inside a chat's instructions.
+
+Some facts hold one value at a time: your name, age, city, job, or anything said as "my … is …". A new value replaces the old one, so "remember that I'm 26" replaces "I'm 25" instead of keeping both.
+
+### Lessons from mistakes
+
+When a command fails and a different one works in the same run, or you reply "that's wrong" or "it still doesn't work", Muse saves a lesson for that project folder. The next time a similar task starts in the same folder, the lesson goes into that turn's instructions so the mistake is not repeated. **Settings → You** lists every lesson with its folder and a Delete button. Lessons are kept in `lessons.json` in your profile and are only used in the folder they came from.
 
 ### Your answer style
 

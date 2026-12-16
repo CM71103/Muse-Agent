@@ -2533,9 +2533,12 @@ ipcMain.handle('personal:update', (e, patch = {}) => {
 });
 ipcMain.handle('personal:add', (e, text) => {
   requireTrusted(e);
-  return personalResult(() => { const r = require('../harness/personal').add(String(text || '')); return { personal: r.data, fact: r.fact, duplicate: r.duplicate }; });
+  return personalResult(() => { const r = require('../harness/personal').add(String(text || '')); return { personal: r.data, fact: r.fact, duplicate: r.duplicate, replaced: r.replaced || [] }; });
 });
 ipcMain.handle('personal:remove', (e, id) => { requireTrusted(e); return personalResult(() => ({ personal: require('../harness/personal').remove(String(id || '')) })); });
+// Lessons from mistakes (lessons.js): listed and deleted in Settings → You.
+ipcMain.handle('lessons:list', (e) => { requireTrusted(e); return personalResult(() => ({ lessons: require('../harness/lessons').list() })); });
+ipcMain.handle('lessons:remove', (e, id) => { requireTrusted(e); return personalResult(() => { const l = require('../harness/lessons'); l.remove(String(id || '')); return { lessons: l.list() }; }); });
 ipcMain.handle('personal:forget', (e, query) => {
   requireTrusted(e);
   return personalResult(() => { const r = require('../harness/personal').forget(String(query || '')); return { personal: r.data, removed: r.removed }; });

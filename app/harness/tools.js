@@ -113,7 +113,11 @@ function mkShellTool() {
     },
     async run(args, ctx) {
       const timeout = (args.timeout_s || 60) * 1000;
-      return await new Promise((resolve) => {
+      // In a git project, note what differs from git before the command so the
+      // files it changes can be undone with the rest of the run.
+      const shellSnapshot = require('./shell-snapshot');
+      const snap = ctx.checkpoint ? await shellSnapshot.before(ctx.cwd) : null;
+      const result = await new Promise((resolve) => {
         const file = IS_WIN ? 'cmd.exe' : '/bin/sh';
         // Match Node's Windows shell boundary: cmd /s removes one outer
         // quote pair, preserving inner PowerShell script/argument quotes.
@@ -142,6 +146,8 @@ function mkShellTool() {
           resolve({ ok: !err, output: out.slice(0, 65536) });
         });
       });
+      if (snap) await shellSnapshot.after(snap, ctx.checkpoint);
+      return result;
     },
   };
 }

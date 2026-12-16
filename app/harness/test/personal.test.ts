@@ -87,3 +87,24 @@ test('the block reaches the model in every chat and updates mid-session', async 
   await agent.run('third');
   assert.doesNotMatch(sent.at(-1)[0].content, /# About the user/);
 });
+
+test('a new value for a keyed fact replaces the old one', (t: TestContext) => {
+  useTempProfile(t);
+  const p = personal();
+  assert.equal(p.keyOf("I'm 25"), 'age');
+  assert.equal(p.keyOf('I am 30 years old'), 'age');
+  assert.equal(p.keyOf('My name is Sam'), 'name');
+  assert.equal(p.keyOf('my favourite editor is Neovim'), 'favourite_editor');
+  assert.equal(p.keyOf('I prefer TypeScript'), '');
+  assert.equal(p.keyOf("I'm a fan of tabs"), '');
+  p.add("I'm 25");
+  p.add('I prefer TypeScript');
+  p.add('my favourite editor is VS Code');
+  const age = p.add("I'm 26");
+  assert.equal(age.replaced.length, 1);
+  assert.equal(age.replaced[0].text, "I'm 25");
+  const editor = p.add('My favourite editor is Neovim');
+  assert.equal(editor.replaced[0].text, 'my favourite editor is VS Code');
+  const texts = p.read().facts.map((f: any) => f.text);
+  assert.deepEqual(JSON.parse(JSON.stringify(texts)), ['I prefer TypeScript', "I'm 26", 'My favourite editor is Neovim']);
+});

@@ -932,8 +932,9 @@ function handleAgentEvent(ev) {
     case 'cancelled':
       addSysNote(t('composer.stopping', 'Stopping…'));
       break;
+    case 'goal_round':
     case 'queue_started':
-      // a queued message began running — same visual contract as a fresh send
+      // a queued message (or the next goal round) began running — same visual contract as a fresh send
       turnErrorsDisplayed = new Set();
       setBusy(true);
       showThinking(true);
@@ -2954,6 +2955,32 @@ function renderPersonal(p) {
   }));
   $('you-facts-empty').hidden = !!(p.facts || []).length;
 }
+function renderLessons(lessons) {
+  const list = $('you-lessons');
+  if (!list) return;
+  list.replaceChildren(...(lessons || []).map(l => {
+    const li = document.createElement('li');
+    const body = document.createElement('div'); body.className = 'you-lesson';
+    const text = document.createElement('span'); text.className = 'you-fact-text';
+    text.textContent = l.problem + (l.fix ? ` What worked: ${l.fix}` : '');
+    const meta = document.createElement('span'); meta.className = 'you-lesson-meta';
+    const folder = String(l.project || '').split(/[\\/]/).filter(Boolean).pop() || 'project';
+    meta.textContent = [folder, l.task ? `while: ${l.task}` : '', l.count > 1 ? `seen ${l.count} times` : ''].filter(Boolean).join(' · ');
+    meta.title = l.project || '';
+    body.append(text, meta);
+    const del = document.createElement('button'); del.type = 'button'; del.className = 'you-fact-del'; del.textContent = 'Delete';
+    del.setAttribute('aria-label', `Delete lesson: ${l.problem}`);
+    del.addEventListener('click', guarded(async () => { const r = await window.muse.lessonsRemove(l.id); if (r?.ok) renderLessons(r.lessons); else setYouState(r?.error || 'Could not delete.'); }));
+    li.append(body, del);
+    return li;
+  }));
+  $('you-lessons-empty').hidden = !!(lessons || []).length;
+}
+async function loadLessons() {
+  if (!window.muse?.lessonsList) return;
+  const r = await window.muse.lessonsList().catch(() => null);
+  if (r?.ok) renderLessons(r.lessons);
+}
 async function loadPersonal() {
   if (!window.muse?.personalGet) return;
   const r = await window.muse.personalGet().catch(() => null);
@@ -2982,7 +3009,7 @@ if ($('panel-you')) {
     const text = $('you-add-text').value.trim(); if (!text) return;
     const r = await window.muse.personalAdd(text);
     if (!r?.ok) { setYouState(r?.error || 'Could not add.'); return; }
-    $('you-add-text').value = ''; renderPersonal(r.personal); setYouState(r.duplicate ? 'Already remembered' : 'Added');
+    $('you-add-text').value = ''; renderPersonal(r.personal); setYouState(r.duplicate ? 'Already remembered' : r.replaced?.length ? 'Updated: replaced the older value' : 'Added');
   }));
 }
 
@@ -3001,7 +3028,9 @@ async function handleMemoryCommand(text) {
   if (verb === 'remember') {
     const r = await window.muse.personalAdd(what);
     if (!r?.ok) { addSysNote(`could not remember that: ${r?.error || 'unknown error'}`, true); return !!slash; }
-    addSysNote(r.duplicate ? `already in your personal memory: “${r.fact.text}”` : `saved to your personal memory: “${r.fact.text}”. Settings → You lists everything Muse keeps about you.`, false, 'mem');
+    addSysNote(r.duplicate ? `already in your personal memory: “${r.fact.text}”`
+      : r.replaced?.length ? `updated your personal memory: “${r.fact.text}” replaces ${r.replaced.map(f => `“${f.text}”`).join(', ')}.`
+      : `saved to your personal memory: “${r.fact.text}”. Settings → You lists everything Muse keeps about you.`, false, 'mem');
   } else {
     const r = await window.muse.personalForget(what);
     if (!r?.ok) { addSysNote(`could not forget that: ${r?.error || 'unknown error'}`, true); return !!slash; }
@@ -3012,7 +3041,7 @@ async function handleMemoryCommand(text) {
 }
 function showSettingsTab(name) {
   if (!SETTINGS_TABS.includes(name)) name = 'connection';
-  if (name === 'you') void loadPersonal();
+  if (name === 'you') { void loadPersonal(); void loadLessons(); }
   const content = document.querySelector?.('.settings-content'); if (content) content.scrollTop = 0;
   settingsUI?.selectTab(name);
   for (const section of SETTINGS_TABS) {
@@ -3256,6 +3285,7 @@ function fillRunDetail(body, run) {
 
   body.append(group(t('run.read', 'Read'), t('run.readNone', 'No files read.'), files.read));
   body.append(group(t('run.written', 'Written'), t('run.writtenNone', 'No files written.'), files.written));
+  if (files.written.length && window.muse?.checkpointUndo) body.append(runUndoRow(run));
   if (files.truncated) body.append(runEl('p', 'wb-run-none', t('run.truncated', 'Long run: the list stops at 200 paths.')));
 
   const u = run.usage || {};
@@ -3267,8 +3297,35 @@ function fillRunDetail(body, run) {
   tokRow.append(runEl('p', 'wb-run-value', tokens));
   if (run.toolErrors) tokRow.append(runEl('p', 'wb-run-value', (run.toolErrors === 1 ? '1 tool error' : run.toolErrors + ' tool errors') + ' during this run'));
   if (run.outcome === 'interrupted') tokRow.append(runEl('p', 'wb-run-value', t('run.interrupted', 'The app closed before this run finished; the row comes from its start record.')));
-  tokRow.append(runEl('p', 'wb-run-note', t('run.shellNote', 'Shell commands are not tracked here — their file edits have no pre-image, so only read_file and write_file appear.')));
+  tokRow.append(runEl('p', 'wb-run-note', t('run.shellNote', 'Shell commands count in git projects: the files they change are listed and can be undone. Outside git, and for files git ignores, shell changes are not tracked.')));
   body.append(tokRow);
+}
+
+// Undo for any run in the list, not only the one that just finished. The same
+// rule as the chip: a file changed again since the run is left as it is.
+function runUndoRow(run) {
+  const row = runEl('div', 'wb-run-undo');
+  const btn = runEl('button', 'wb-run-undo-btn', t('run.undo', 'Undo this run\'s changes'));
+  btn.type = 'button';
+  const note = runEl('span', 'wb-run-undo-note', '');
+  note.setAttribute('role', 'status');
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    try {
+      const res = await window.muse.checkpointUndo(run.runId);
+      if (res && res.ok) {
+        note.textContent = `${res.restored.length} restored` + (res.skipped.length ? `, ${res.skipped.length} left as is (changed since)` : '');
+        btn.remove();
+        const rec = runRows.get(run.runId);
+        if (rec) void inspectRunRow(rec);
+      } else {
+        note.textContent = `Undo failed: ${String(res && res.error || 'unknown error')}`;
+        btn.disabled = false;
+      }
+    } catch (e) { btn.disabled = false; reportError(e); }
+  });
+  row.append(btn, note);
+  return row;
 }
 
 function addRunRow(run) {
@@ -4103,6 +4160,7 @@ async function applyAntislopRules(spec) {
 const SLASH_COMMANDS = [
   { cmd: 'research', label: '/research', detail: 'Write a research brief with sources. Add the topic after it.', fill: '/research ' },
   { cmd: 'antislop', label: '/antislop', detail: 'Turn on the design rulebook: ui, copy, human, mobile, code, all or off.', fill: '/antislop ' },
+  { cmd: 'goal', label: '/goal', detail: 'Keep working until it is checked done. Add --check "npm test" to name the proof.', fill: '/goal ' },
   { cmd: 'remember', label: '/remember', detail: 'Save something about you that Muse uses in every chat.', fill: '/remember ' },
   { cmd: 'forget', label: '/forget', detail: 'Remove something from your personal memory.', fill: '/forget ' },
   { cmd: 'good', label: '/good', detail: 'Mark the last answer as good.', fill: '/good', send: true },
@@ -4252,7 +4310,7 @@ async function handleSkillCommand(text) {
   const m = /^\/([a-z0-9][\w.-]*)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!m) return false;
   const id = m[1].toLowerCase();
-  if (['research', 'antislop', 'good', 'bad'].includes(id)) return false;
+  if (['research', 'antislop', 'good', 'bad', 'goal'].includes(id)) return false;
   const skills = await loadSkills(true);
   const skill = skills.find(s => s.id === id);
   if (!skill) return false;   // not a skill: an ordinary message that starts with /

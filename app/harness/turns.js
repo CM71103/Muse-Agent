@@ -14,6 +14,10 @@ async function runTurn({ agent, raw, project, commandId }) {
     : '';
   // Attachments staged by the composer (PDF/image). Their text is always
   // available; the pixels only go out when the SELECTED model can see.
+  // /goal runs several rounds under a supervisor that checks the result itself.
+  if (/^\s*\/goal\b/i.test(String(raw || ''))) {
+    return require('./goal').runGoal({ agent, raw, commandId, systemExtra: projectInstructions });
+  }
   const assembled = assembleAttachments(agent, raw, commandId);
   const res = await agent.run(raw, {
     systemExtra: projectInstructions,

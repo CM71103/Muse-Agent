@@ -5,6 +5,27 @@ async function run(this: any, userText: string | null, opts: any = {}) {
   this._cancelRequested = false;
   Agent.repairHistory(this.history);   // cheap no-op; heals interrupted history before the request
   this._runToolErrors = 0;             // per-run tool error metric (surfaced on done)
+  const loopGuard = require('./loop-guard');
+  this._runGuard = new loopGuard.RunGuard();   // repeated failing calls, per run
+  let lastStepFailed = false;          // the previous tool step had a real failure
+  let fixNudged = false;               // the explain-instead-of-fix nudge is sent once per run
+  // Lessons from earlier mistakes in this project folder: a correction from the
+  // user marks the previous request, and matching lessons join this turn.
+  const lessons = require('./lessons');
+  const lessonProject = this.cwdOverride || null;
+  this._runLessons = lessonProject ? new lessons.RunLessons() : null;
+  let lessonsBlock = '';
+  if (lessonProject && userText !== null) {
+    try {
+      if (lessons.isCorrection(userText) && this._lastRunRequest) {
+        lessons.record({ project: lessonProject, source: 'user', task: this._lastRunRequest, problem: `The user said the result was wrong: "${String(userText).slice(0, 200)}"` });
+        this.events({ type: 'info', text: 'saved a lesson: the last result was wrong (Settings → You lists lessons)' });
+      }
+      const found = lessons.relevant(lessonProject, userText);
+      lessonsBlock = lessons.guide(found);
+      if (found.length) this.events({ type: 'info', text: `using ${found.length} lesson${found.length === 1 ? '' : 's'} from earlier mistakes in this project` });
+    } catch { lessonsBlock = ''; }
+  }
   this.lastMemoryTurnId = null;
   // The learned answer style lives at the TAIL of the system message, behind
   // a fixed marker, so it can be refreshed in place when a grade changes it —
@@ -105,7 +126,18 @@ async function run(this: any, userText: string | null, opts: any = {}) {
   // ctx.checkpoint land here; finalize pins post-run hashes for safe undo.
   const checkpoint = require('./checkpoint').begin(this._runEventId, this.sessionId);
   this._runCheckpoint = checkpoint;
+  // Every exit goes through ckpt(), so lessons found in this run are saved there.
+  const saveLessons = () => {
+    try {
+      for (const found of (this._runLessons && this._runLessons.found) || []) {
+        lessons.record({ project: lessonProject, source: 'tool', task: this._runRequest, ...found });
+      }
+      if (this._runLessons) this._runLessons.found = [];
+    } catch { /* lessons never break a run */ }
+    this._lastRunRequest = this._runRequest;
+  };
   const ckpt = () => {
+    saveLessons();
     try {
       const entries = checkpoint.finalize();
       runLog.mergeCheckpoint(this._runTouched, entries, this.cwdOverride || process.cwd());
@@ -136,6 +168,7 @@ async function run(this: any, userText: string | null, opts: any = {}) {
   }
   const restoreMemory = () => {
     this.stripMemory();
+    if (lessonsBlock) this.appendMemorySection(lessonsBlock);
     if (memoryContext?.turn_id) {
       const block = this.memoryBlock(memoryContext);
       if (block) this.appendMemorySection(block);
@@ -216,6 +249,18 @@ async function run(this: any, userText: string | null, opts: any = {}) {
       await this.compactHistory();
       let response = await send();
       const canon = canonOf(response);
+      if (!canon.toolCalls.length && lastStepFailed && !fixNudged && turn < this.maxTurns - 2
+          && response.finish_reason !== 'length' && loopGuard.explainsInsteadOfFixing(canon.text)) {
+        // The step before failed and the reply hands the fix to the user. One
+        // nudge per run to try the fix itself; a second such reply stands.
+        fixNudged = true;
+        lastStepFailed = false;
+        this.history.push({ role: 'assistant', content: canon.text });
+        this.history.push({ role: 'user', name: 'synthetic', content: loopGuard.FIX_NUDGE });
+        if (canon.text) this.events({ type: 'message', text: canon.text });
+        this.events({ type: 'info', text: 'the last step failed and the reply only explained it: asking Muse to fix it' });
+        continue;
+      }
       if (!canon.toolCalls.length) {
         finalText = canon.text;
         let continuations = 0;
@@ -249,6 +294,16 @@ async function run(this: any, userText: string | null, opts: any = {}) {
       for (let i = 0; i < canon.toolCalls.length; i++) {
         const call = canon.toolCalls[i];
         this.history.push({ role: 'tool', tool_call_id: call.id, content: contents[i] });
+      }
+      lastStepFailed = contents.some((c: string) => {
+        try { const r = JSON.parse(c); return r && r.ok === false && r.code !== 'denied' && !r.cancelled; } catch { return false; }
+      });
+      // Three steps before the limit, ask for a clean stopping point instead of
+      // letting the run end in the middle of a change.
+      const left = this.maxTurns - turn - 1;
+      if (this.maxTurns >= 8 && left === 3) {
+        this.history.push({ role: 'user', name: 'synthetic', content: loopGuard.stepsLeftNote(left) });
+        this.events({ type: 'info', text: `${left} steps left in this run: asking Muse to finish cleanly` });
       }
     }
     this.history.push({ role: 'user', name: 'synthetic', content: 'Turn limit reached. Please summarize progress so far and stop.' });

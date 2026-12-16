@@ -39,7 +39,7 @@ const api={
   {id:'s3',title:'affectUI clean revamp',created:'2025-12-20T09:00:00Z',updatedAt:Date.now()-3*86400000,turns:22},
   {id:'s4',title:'Old idea about the dashboard',created:'2025-09-01T09:00:00Z',updatedAt:Date.now()-90*86400000,turns:5}],memoryStatus:async()=>stub.memory?{enabled:true,ready:true,project_id:'p1',health:{}}:{enabled:false},
  getSettings:async()=>({base_url:'https://api.example.com/v1',model:'muse-preview',visible_models:['muse-preview'],embed_key_set:false,has_key:stub.hasKey}),
- setupState:async()=>({dismissed:false}),freeProviders:async()=>[{id:'gemini',label:'Google Gemini',base_url:'https://generativelanguage.googleapis.com/v1beta/openai',key_url:'https://aistudio.google.com/apikey',note:'Generous free tier, no card needed.'},{id:'groq',label:'Groq',base_url:'https://api.groq.com/openai/v1',key_url:'https://console.groq.com/keys',note:'Very fast open models, about 1,000 requests a day free.'}],setupDismiss:async()=>({ok:true}),
+ setupState:async()=>({dismissed:false}),checkpointUndo:async()=>({ok:true,restored:[{path:'src/app.ts',action:'restored'},{path:'src/new.ts',action:'deleted (created by the run)'}],skipped:[]}),freeProviders:async()=>[{id:'gemini',label:'Google Gemini',base_url:'https://generativelanguage.googleapis.com/v1beta/openai',key_url:'https://aistudio.google.com/apikey',note:'Generous free tier, no card needed.'},{id:'groq',label:'Groq',base_url:'https://api.groq.com/openai/v1',key_url:'https://console.groq.com/keys',note:'Very fast open models, about 1,000 requests a day free.'}],setupDismiss:async()=>({ok:true}),
  detectLocalModels:async()=>stub.local?[{id:'ollama',label:'Ollama',base_url:'http://127.0.0.1:11434/v1',models:['qwen3:8b','llama3.2:3b','gemma3:4b']}]:[],
  voiceRules:async()=>({ok:true,removed:1,rules:[
   {source:'chats',text:'You write short questions (median 14 words) and rarely use greetings; answer straight away.'},
@@ -202,6 +202,13 @@ app.whenReady().then(async()=>{try{
  win.setContentSize(1000,760);await pause(300);await js("setWorkbenchCollapsed(true);document.getElementById('btn-workbench-toggle').click()");await pause(400);await shot('right-overlay');
  assert.equal(await js("getComputedStyle(document.getElementById('workbench')).position"),'fixed','a small window opens the right panel over the chat');
  await js("setWorkbenchCollapsed(true)");win.setContentSize(1280,860);await pause(300);await js("setWorkbenchCollapsed(false)");
+ // any run in the Runs list can be undone, not only the one that just finished
+ await js("addRunRow({runId:'run-old-1',request:'rename the config loader',startedAt:new Date(Date.now()-600000).toISOString(),durationMs:42000,outcome:'complete',turns:6,files:{read:['src/config.ts'],written:['src/app.ts','src/new.ts'],truncated:false}});document.querySelector('.wb-run-head').click()");await pause(300);
+ assert.equal(await js("!!document.querySelector('.wb-run-undo-btn')"),true,'a run that wrote files offers Undo');
+ assert.match(await js("document.querySelector('.wb-run-body .wb-run-note').textContent"),/git projects/,'the shell note says what is tracked');
+ await js("document.querySelector('.wb-run').scrollIntoView({block:'start'})");await pause(200);await shot('run-undo');
+ await js("document.querySelector('.wb-run-undo-btn').click()");await pause(300);
+ assert.match(await js("document.querySelector('.wb-run-undo-note').textContent"),/2 restored/);
  // /antislop puts the rulebook in force for the session
  await js("input.value='/antislop ui'");
  await js("submit('/antislop ui')");

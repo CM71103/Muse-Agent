@@ -199,7 +199,8 @@ const BUNDLES = {
     'run.tokensMissing': 'Model did not report tokens',
     'run.truncated': 'Long run: the list stops at 200 paths.',
     'run.interrupted': 'The app closed before this run finished; the row comes from its start record.',
-    'run.shellNote': 'Shell commands are not tracked here — their file edits have no pre-image, so only read_file and write_file appear.',
+    'run.shellNote': 'Shell commands count in git projects: the files they change are listed and can be undone. Outside git, and for files git ignores, shell changes are not tracked.',
+    'run.undo': 'Undo this run\'s changes',
     'run.empty': 'No runs yet. Each finished run opens to the files it read and wrote, its tokens and how it ended.',
     /* memory drawer */
     'memory.title': 'Memory',

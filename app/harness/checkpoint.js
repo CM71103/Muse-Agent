@@ -5,8 +5,8 @@
 // (first touch wins). finalize() records the hash of the state the run left
 // each file in. undo() restores ONLY files still in exactly that state —
 // anything the user (or a later run) touched afterwards is skipped, never
-// clobbered. Shell commands are not tracked (no pre-image hook); the undo
-// chip says "file edits" for that reason.
+// clobbered. Shell commands are tracked in git projects: shell-snapshot.js
+// hands their pre-images in through recordContent. Outside git they are not.
 // Storage: ~/.muse-agent/checkpoints/<runId>/ — pre-images + manifest.json.
 
 const fs = require('fs');
@@ -58,6 +58,24 @@ class Checkpoint {
     this.files.set(absPath, { beforePath, existed, skipped: false, size: existed ? stat.size : 0 });
   }
 
+  // A pre-image the caller already holds: the shell snapshot knows what a file
+  // held before a command ran, after the command has changed it. `content` is
+  // a Buffer, or null when the file did not exist before; `skipped` marks a
+  // file too large (or too many) to keep. First touch per run still wins.
+  recordContent(absPath, content, skipped = false) {
+    const next = this._queue.then(() => {
+      if (this.finalized || this.files.has(absPath)) return;
+      if (skipped) { this.files.set(absPath, { skipped: true, existed: true, size: 0 }); return; }
+      const existed = content !== null && content !== undefined;
+      fs.mkdirSync(this.dir, { recursive: true });
+      const beforePath = path.join(this.dir, `${this.files.size}-${path.basename(absPath)}`);
+      if (existed) fs.writeFileSync(beforePath, content);
+      this.files.set(absPath, { beforePath, existed, skipped: false, size: existed ? content.length : 0 });
+    });
+    this._queue = next.catch(() => {});
+    return next;
+  }
+
   // Called at run end: pin the state the run left each file in, so undo can
   // tell "untouched since the run" apart from later edits.
   finalize() {
@@ -85,7 +103,7 @@ class Checkpoint {
 
 function begin(runId, sessionId) {
   try { return new Checkpoint(runId, sessionId); }
-  catch { return { recordFile: async () => {}, finalize: () => [] }; }   // never break a run
+  catch { return { recordFile: async () => {}, recordContent: async () => {}, finalize: () => [] }; }   // never break a run
 }
 
 // Restore-safety rule: only files whose current content hash equals the

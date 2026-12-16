@@ -37,7 +37,7 @@ function read() {
       facts: (Array.isArray(data.facts) ? data.facts : [])
         .filter(f => f && typeof f.text === 'string' && f.text.trim())
         .slice(0, MAX_FACTS)
-        .map(f => ({ id: String(f.id || crypto.randomUUID()), text: clip(f.text, MAX_FACT), at: String(f.at || '') })),
+        .map(f => ({ id: String(f.id || crypto.randomUUID()), text: clip(f.text, MAX_FACT), at: String(f.at || ''), ...(keyOf(f.text) ? { key: keyOf(f.text) } : {}) })),
     };
   } catch { return empty(); }
 }
@@ -63,17 +63,48 @@ function update(patch = {}) {
 
 const norm = s => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-// A fact the user asked Muse to keep. The same fact twice is kept once.
+// Some facts hold one value at a time: a name, an age, a city, a job, or
+// anything said as "my <thing> is …". Each gets a key, and a new value for the
+// same key replaces the old fact instead of sitting beside it ("I'm 26" after
+// "I'm 25"). Facts without a key (preferences, habits) simply add up.
+const KEYED = [
+  [/^(?:my name is|call me|i am called|i'm called)\b/, 'name'],
+  [/^(?:i am|i'm|im)\s+\d{1,3}(?:\s+years?(?:\s+old)?)?$/, 'age'],
+  [/^(?:i am|i'm|im)\s+\d{1,3}\s+years?\s+old\b/, 'age'],
+  [/^(?:i live in|i'm based in|i am based in|i'm located in|i am located in)\b/, 'location'],
+  [/^(?:i'm from|i am from|i come from)\b/, 'hometown'],
+  [/^(?:i work as|i'm working as|i am working as|my job is|my role is|my job title is)\b/, 'job'],
+  [/^(?:i work at|i work for|my company is|my employer is)\b/, 'employer'],
+  [/^(?:my pronouns are)\b/, 'pronouns'],
+  [/^(?:my time ?zone is|i'm in the .+ time ?zone|i am in the .+ time ?zone)\b/, 'timezone'],
+];
+function keyOf(text) {
+  const t = String(text || '').toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/^(?:that\s+)/, '').replace(/[.!]+$/, '').trim();
+  for (const [re, key] of KEYED) if (re.test(t)) return key;
+  // "my favourite editor is Neovim" -> favourite_editor; at most four words.
+  const generic = /^my\s+([a-z][a-z' -]{0,40}?)\s+(?:is|are)\s+\S/.exec(t);
+  if (generic) {
+    const words = generic[1].replace(/'s?\b/g, '').split(/[\s-]+/).filter(Boolean);
+    if (words.length && words.length <= 4) return words.join('_');
+  }
+  return '';
+}
+
+// A fact the user asked Muse to keep. The same fact twice is kept once; a new
+// value for a keyed fact replaces the old one and is reported as `replaced`.
 function add(text) {
   const clean = clip(text, MAX_FACT).replace(/\s+/g, ' ');
   if (!clean) throw new Error('Nothing to remember.');
   const data = read();
   const existing = data.facts.find(f => norm(f.text) === norm(clean));
-  if (existing) return { data, fact: existing, duplicate: true };
+  if (existing) return { data, fact: existing, duplicate: true, replaced: [] };
+  const key = keyOf(clean);
+  const replaced = key ? data.facts.filter(f => f.key === key) : [];
+  if (replaced.length) data.facts = data.facts.filter(f => !replaced.includes(f));
   if (data.facts.length >= MAX_FACTS) throw new Error(`Personal memory holds ${MAX_FACTS} items. Delete some in Settings → You first.`);
-  const fact = { id: crypto.randomUUID(), text: clean, at: new Date().toISOString() };
+  const fact = { id: crypto.randomUUID(), text: clean, at: new Date().toISOString(), ...(key ? { key } : {}) };
   data.facts.push(fact);
-  return { data: save(data), fact, duplicate: false };
+  return { data: save(data), fact, duplicate: false, replaced };
 }
 
 function remove(id) {
@@ -113,4 +144,4 @@ function guide(data = read()) {
   ].join('\n\n');
 }
 
-module.exports = { BLOCK_START, DETAILS, read, update, add, remove, forget, guide, MAX_FIELD, MAX_FACT, MAX_FACTS };
+module.exports = { BLOCK_START, DETAILS, read, update, add, keyOf, remove, forget, guide, MAX_FIELD, MAX_FACT, MAX_FACTS };

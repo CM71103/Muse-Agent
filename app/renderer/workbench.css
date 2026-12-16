@@ -546,6 +546,8 @@ body #wb-log .wb-ev-text{min-width:0;overflow-wrap:anywhere}
 .you-facts{list-style:none;margin:4px 0 10px;padding:0;display:grid;gap:6px}
 .you-facts li{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--color-border-soft,var(--color-border));border-radius:var(--radius-md)}
 .you-fact-text{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px}
+.you-lesson{flex:1;min-width:0;display:grid;gap:3px}
+.you-lesson-meta{font-size:11.5px;color:var(--color-muted-fg);overflow-wrap:anywhere}
 .you-fact-del{flex:none;min-height:28px;padding:0 10px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:transparent;color:var(--color-muted-fg);font-size:12px;cursor:pointer}
 .you-fact-del:hover{color:var(--color-foreground);border-color:var(--color-muted-fg)}
 .you-add{display:flex;gap:8px}
