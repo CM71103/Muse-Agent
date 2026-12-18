@@ -174,6 +174,14 @@ The rail on the right is an inspector. It shows the status, the model, the safet
 
 The pictures are inline SVG, so the app stays offline and carries no image files. Pick one from **View → Appearance** or from the swatches in Settings; it persists across launches.
 
+### Your own wallpaper
+
+Settings → Workspace → **Wallpaper** puts a picture of your own behind the three panels, in any appearance. Choose a PNG, JPG or WebP file up to 20 MB; Muse checks that the file really is the picture its name says, then copies it into `wallpaper\` in the configuration directory, so moving or deleting the original changes nothing.
+
+Text stays readable over any picture. Muse samples the picture and fills each panel with the appearance's own colour, just opaque enough that every text colour keeps a 4.5:1 contrast over the busiest part of it. **How much of the picture shows** can make it fainter than that, never stronger. A plain or dark picture shows through more; a bright, busy one shows mainly between the panels. The limit is worked out again when you switch appearance. **Remove picture** brings back the appearance's own background.
+
+The moving background glow is now off by default; turn it on under the same heading if you like it.
+
 ---
 
 ## Control
@@ -427,6 +435,7 @@ They are usable in three ways: as a skill in the Design Studio, as `/antislop` i
 | Research cache and artifacts | `research\cache\` and `research\artifacts\` |
 | Review history | `reviews\<artifact>\` |
 | Attachments | `attachments\` in the configuration directory |
+| Wallpaper | `wallpaper\` and `appearance.json` in the configuration directory |
 | Alternate root | `MUSE_HOME` environment variable |
 | Explicit config file | `MUSE_CONFIG` environment variable |
 

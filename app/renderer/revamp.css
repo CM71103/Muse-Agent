@@ -1,0 +1,247 @@
+/* revamp.css: the shape of Muse, shared by every theme.
+   Loaded after all theme files. The themes own colour, and Krishna, Shiva,
+   Windows 7 and Retro keep their motifs; this layer owns structure, type and
+   spacing, so switching theme repaints the same tool instead of a new one.
+
+   Design read: a desktop agent workbench for developers, in the quiet tool
+   language of DESIGN.md (workbench at night, one warm accent), dial
+   ENERGY 2 / RHYTHM 2 / MOTION 1.
+
+   Reasons, one line each:
+   - Three panes laid on a desk: the desk is where a wallpaper shows, and the
+     gap tells the three jobs apart (ask, watch the run, look at the work).
+   - The centre pane holds its header: one surface per job, no card in a card.
+   - Labels in sentence case at 11.5px: the tracked capitals read as template
+     chrome and were too small to scan.
+   - Tabs are underlined text: they switch a view, they are not buttons that
+     need a filled pill.
+   - The accent marks the live thing only: the active tab, focus, the send
+     button. */
+
+body {
+  --pane-radius: 12px;
+  --pane-gap: 10px;
+  --label-size: 11.5px;
+}
+
+/* ---- the desk and its three panes ---- */
+
+body main {
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-border, var(--color-border));
+  border-radius: var(--pane-radius);
+  overflow: hidden;
+}
+body main > .navbar {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-soft, var(--color-border));
+  border-radius: 0;
+  box-shadow: none;
+  margin: 0;
+}
+body main > .navbar-panel,
+body .navbar-panel {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+body .history,
+body #workbench {
+  border-radius: var(--pane-radius);
+}
+body .history .sidebar-scroll { background: transparent; }
+
+/* ---- view tabs: underlined text, the accent marks the open view ---- */
+
+body .navbar .nav-links {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+  gap: 4px;
+}
+body .navbar .nav-links .nav-pill { display: none; }
+body .navbar .nav-links button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-muted-fg);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: none;
+  cursor: pointer;
+}
+body .navbar .nav-links button:hover { color: var(--color-foreground); }
+body .navbar .nav-links button[aria-pressed="true"] {
+  color: var(--color-foreground);
+  border-bottom-color: var(--color-ring, var(--color-primary));
+  background: transparent;
+}
+
+/* ---- labels: sentence case, readable size ---- */
+
+body .rail-label,
+body .activity-section-head,
+body .wb-run-k,
+body .wb-run-status,
+body .permission-facts dt,
+body .permission-record-label,
+body .record-detail-row span,
+body .rate-state,
+body .tr-io-head,
+body #model-pop h4,
+body .learning-heading .learning-eyebrow,
+body .status-cell .status-k,
+body .empty-eyebrow,
+body .home-ideas-label,
+body[data-theme^="instrument"] .empty-eyebrow,
+body[data-theme^="instrument"] .home-ideas-label,
+body[data-theme^="instrument"] .wb-k,
+body .menubar-entry.is-heading {
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: inherit;
+  font-size: var(--label-size);
+  font-weight: 600;
+}
+/* Instrument set its labels in monospace for a terminal look; the panes'
+   own sans reads better. Retro keeps monospace: it is that theme's voice. */
+body[data-theme^="instrument"] .empty-eyebrow,
+body[data-theme^="instrument"] .home-ideas-label,
+body[data-theme^="instrument"] .wb-k { font-family: var(--sans); }
+
+/* ---- activity notes: time and text, no stripe ---- */
+
+body .wb-log .wb-ev,
+body #wb-log .wb-ev {
+  border-left: 0;
+  padding-left: 0;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.45;
+}
+body #wb-log .wb-ev time { font-variant-numeric: tabular-nums; }
+
+/* ---- conversation ---- */
+
+/* The spark is the Muse mark; the square in front of it repeated it. */
+body .msg.assistant .who::before { content: none; }
+
+/* ---- the two hints under the composer wrap as lines, never overlap ---- */
+
+body .composer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+body .composer-meta > span { min-width: 0; }
+
+/* ---- composer: the focus ring is the accent, nothing glows ---- */
+
+body #composer {
+  border-radius: var(--pane-radius);
+  box-shadow: none;
+}
+body #composer:focus-within {
+  border-color: var(--color-ring, var(--color-primary));
+  box-shadow: 0 0 0 1px var(--color-ring, var(--color-primary));
+}
+
+/* ---- wallpaper: the desk shows the person's own picture ---- */
+
+#wallpaper {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--color-background);
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  display: none;
+}
+body.has-wallpaper #wallpaper { display: block; }
+body.has-wallpaper #bg-shader { display: none; }
+/* Panes fill with the theme's own pane colour at the strength the wallpaper
+   code computed, so text keeps its contrast over any picture. */
+body.has-wallpaper .history,
+body.has-wallpaper main,
+body.has-wallpaper #workbench {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* ---- Settings: the wallpaper row ---- */
+
+.wallpaper-pref { display: grid; gap: 10px; }
+.wallpaper-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.wallpaper-preview {
+  width: 160px;
+  height: 90px;
+  flex: none;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-subtle);
+  object-fit: cover;
+  display: block;
+}
+.wallpaper-preview[hidden] { display: none; }
+.wallpaper-empty {
+  width: 160px;
+  height: 90px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  border: 1px dashed var(--color-border);
+  color: var(--color-muted-fg);
+  font-size: 12px;
+}
+.wallpaper-empty[hidden] { display: none; }
+.wallpaper-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.wallpaper-actions button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-card, transparent);
+  color: var(--color-foreground);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wallpaper-actions button:hover:not(:disabled) { border-color: var(--color-primary); }
+.wallpaper-actions button:active:not(:disabled) { transform: translateY(1px); }
+.wallpaper-actions button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.wallpaper-actions button:disabled { cursor: not-allowed; opacity: .55; }
+#pref-shader + span { font-size: 13px; }
+.settings-eyebrow { text-transform: none; letter-spacing: 0; font-size: var(--label-size); }
+.wallpaper-strength { display: grid; gap: 6px; max-width: 360px; }
+.wallpaper-strength input { width: 100%; cursor: pointer; }
+.wallpaper-strength input:disabled { cursor: not-allowed; }
+#wallpaper-status { margin: 0; min-height: 1.4em; }
+
+@media (max-width: 600px) {
+  body { --pane-gap: 6px; }
+  .wallpaper-preview, .wallpaper-empty { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+}
+
+/* ---- affordances for every range in Settings ---- */
+#settings input[type="range"] { cursor: pointer; }
+#settings input[type="range"]:disabled { cursor: not-allowed; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wallpaper-actions button:active:not(:disabled) { transform: none; }
+}

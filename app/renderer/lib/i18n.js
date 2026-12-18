@@ -231,7 +231,7 @@ const BUNDLES = {
     'settings.compact': 'Compact messages',
     'settings.showTools': 'Show tool activity (denials always remain visible)',
     'settings.appearance': 'Appearance',
-    'settings.appearanceHint': 'Theme and density are saved on this device. Glass opacity and the shader glow reset on reload.',
+    'settings.appearanceHint': 'Theme, density and wallpaper are saved on this device. Glass opacity and the background glow reset on reload.',
     'settings.enterToSend': 'Enter to send',
     'settings.shortcutsTitle': 'Keep your hands on the keys',
     'settings.saveConnection': 'Save connection',

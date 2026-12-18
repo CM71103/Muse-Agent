@@ -2587,11 +2587,80 @@ ipcMain.handle('layout:set', (e, patch = {}) => {
 ipcMain.handle('appearance:set', (e, theme, density) => {
   requireTrusted(e);
   try {
-    fs.writeFileSync(path.join(configDir(), 'appearance.json'), JSON.stringify({
-      theme: String(theme || 'instrument'),
-      density: density === 'dense' ? 'dense' : 'comfortable',
-    }));
+    writeAppearance({ theme: String(theme || 'instrument'), density: density === 'dense' ? 'dense' : 'comfortable' });
     return { ok: true };
+  } catch (err) { return { ok: false, error: String(err && err.message || err) }; }
+});
+// Wallpaper: the person's own picture behind the panes. The file is copied
+// into the config folder, so moving or deleting the original changes nothing.
+const WALLPAPER_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+const WALLPAPER_MAX_BYTES = 20 * 1024 * 1024;
+function readAppearance() {
+  try { const data = JSON.parse(fs.readFileSync(path.join(configDir(), 'appearance.json'), 'utf8')); return data && typeof data === 'object' ? data : {}; }
+  catch { return {}; }
+}
+function writeAppearance(patch) {
+  const next = { ...readAppearance(), ...patch };
+  fs.writeFileSync(path.join(configDir(), 'appearance.json'), JSON.stringify(next));
+  return next;
+}
+const wallpaperDir = () => path.join(configDir(), 'wallpaper');
+const wallpaperStrength = (value) => { const n = Math.round(Number(value)); return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 50; };
+// The file's first bytes must match its extension; a renamed file is refused.
+function wallpaperKind(buf, ext) {
+  if (ext === '.png') return buf.length > 8 && buf.readUInt32BE(0) === 0x89504e47;
+  if (ext === '.jpg' || ext === '.jpeg') return buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  if (ext === '.webp') return buf.length > 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP';
+  return false;
+}
+function wallpaperPayload() {
+  const saved = readAppearance().wallpaper;
+  if (!saved || typeof saved.file !== 'string') return { ok: true, wallpaper: null };
+  const file = path.join(wallpaperDir(), path.basename(saved.file));
+  const type = WALLPAPER_TYPES[path.extname(file).toLowerCase()];
+  if (!type) return { ok: true, wallpaper: null };
+  let buf;
+  try { buf = fs.readFileSync(file); } catch { return { ok: true, wallpaper: null, missing: true }; }
+  return { ok: true, wallpaper: { dataUrl: `data:${type};base64,${buf.toString('base64')}`, name: String(saved.name || ''), strength: wallpaperStrength(saved.strength) } };
+}
+function clearWallpaperFiles() {
+  try { for (const f of fs.readdirSync(wallpaperDir())) fs.rmSync(path.join(wallpaperDir(), f), { force: true }); } catch { /* nothing saved yet */ }
+}
+ipcMain.handle('wallpaper:get', (e) => { requireTrusted(e); try { return wallpaperPayload(); } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
+ipcMain.handle('wallpaper:choose', async (e) => {
+  requireTrusted(e);
+  try {
+    const pick = await dialog.showOpenDialog(mainWindow, { title: 'Choose a wallpaper', properties: ['openFile'],
+      filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] });
+    if (pick.canceled || !pick.filePaths || !pick.filePaths[0]) return { ok: false, cancelled: true };
+    const source = pick.filePaths[0];
+    const ext = path.extname(source).toLowerCase();
+    if (!WALLPAPER_TYPES[ext]) return { ok: false, error: 'Choose a PNG, JPG or WebP picture.' };
+    const stat = fs.statSync(source);
+    if (stat.size > WALLPAPER_MAX_BYTES) return { ok: false, error: `That picture is ${Math.ceil(stat.size / 1048576)} MB; the limit is 20 MB.` };
+    const buf = fs.readFileSync(source);
+    if (!wallpaperKind(buf, ext)) return { ok: false, error: 'That file is not the picture its name says it is.' };
+    clearWallpaperFiles();
+    fs.mkdirSync(wallpaperDir(), { recursive: true });
+    const file = `wallpaper-${Date.now()}${ext}`;
+    fs.writeFileSync(path.join(wallpaperDir(), file), buf);
+    const previous = readAppearance().wallpaper;
+    writeAppearance({ wallpaper: { file, name: path.basename(source), strength: wallpaperStrength(previous && previous.strength) } });
+    return wallpaperPayload();
+  } catch (err) { return { ok: false, error: String(err && err.message || err) }; }
+});
+ipcMain.handle('wallpaper:clear', (e) => {
+  requireTrusted(e);
+  try { clearWallpaperFiles(); writeAppearance({ wallpaper: null }); return { ok: true, wallpaper: null }; }
+  catch (err) { return { ok: false, error: String(err && err.message || err) }; }
+});
+ipcMain.handle('wallpaper:strength', (e, value) => {
+  requireTrusted(e);
+  try {
+    const saved = readAppearance().wallpaper;
+    if (!saved) return { ok: false, error: 'No wallpaper is set.' };
+    writeAppearance({ wallpaper: { ...saved, strength: wallpaperStrength(value) } });
+    return { ok: true, strength: wallpaperStrength(value) };
   } catch (err) { return { ok: false, error: String(err && err.message || err) }; }
 });
 // Capture the canvas as a PNG the user saves anywhere: the artboard region of

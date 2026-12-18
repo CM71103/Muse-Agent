@@ -623,3 +623,32 @@ test('a missing Claude sign-in error points to ant auth login',async()=>{
  const help=await t.run('errorHelp("No API key. Sign in with \\"ant auth login\\" in a terminal, or add a Claude API key in Settings.")');
  assert.match(help.message,/ant auth login/);assert.equal(help.actions[0],'settings');
 });
+
+test('wallpaper panels are only as see-through as the text allows',async()=>{
+ const t=setup();
+ const r=await t.run('(()=>{const ink=[20,20,20],pane=[250,248,244];return {plain:readableOpacity([[250,248,244]],pane,[ink]),black:readableOpacity([[0,0,0]],pane,[ink]),mixed:readableOpacity([[0,0,0],[255,255,255],[255,122,0]],pane,[ink,[110,105,98]]),none:readableOpacity(null,pane,[ink]),weak:readableOpacity([[0,0,0]],pane,[[200,200,200]])}})()');
+ assert.equal(r.plain,0,'a picture the colour of the pane needs no cover');
+ assert.ok(r.black>0.5&&r.black<1,'black needs most of the pane, got '+r.black);
+ const blend=(a,p,pane)=>[0,1,2].map(i=>a*pane[i]+(1-a)*p[i]);
+ const ratio=await t.run('contrastRatio([110,105,98],'+JSON.stringify(blend(r.mixed,[0,0,0],[250,248,244]))+')');
+ assert.ok(ratio>=4.5,'muted text keeps 4.5:1 over the darkest patch, got '+ratio);
+ assert.equal(r.none,1,'an unread picture gets a solid pane');
+ assert.equal(r.weak,1,'a colour that already fails on the theme is not judged by the wallpaper');
+});
+
+test('wallpaper buttons choose, report and remove the picture',async()=>{
+ let chosen=0,cleared=0;
+ const t=setup({chooseWallpaper:async()=>{chosen++;return chosen===1?{ok:false,error:'That file is not a PNG, JPG or WebP picture.'}:{ok:true,wallpaper:{dataUrl:'data:image/png;base64,AAAA',strength:40}};},clearWallpaper:async()=>{cleared++;return {ok:true};},getWallpaper:async()=>({ok:true,wallpaper:null})});
+ t.nodes.get('btn-wallpaper-choose').click();await new Promise(r=>setTimeout(r,20));
+ assert.match(t.nodes.get('wallpaper-status').textContent,/Could not use that picture: That file is not/);
+ assert.equal(t.nodes.get('btn-wallpaper-clear').disabled,true);
+ t.nodes.get('btn-wallpaper-choose').click();await new Promise(r=>setTimeout(r,20));
+ assert.equal(t.nodes.get('btn-wallpaper-clear').disabled,false);
+ assert.equal(t.nodes.get('wallpaper-strength').disabled,false);
+ assert.equal(t.nodes.get('wallpaper-strength').value,'40');
+ assert.equal(t.nodes.get('btn-wallpaper-choose').disabled,false,'the button comes back after the dialog');
+ t.nodes.get('btn-wallpaper-clear').click();await new Promise(r=>setTimeout(r,20));
+ assert.equal(cleared,1);
+ assert.equal(t.nodes.get('btn-wallpaper-clear').disabled,true);
+ assert.match(t.nodes.get('wallpaper-status').textContent,/Picture removed/);
+});

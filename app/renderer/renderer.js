@@ -3854,6 +3854,156 @@ async function refreshWorkbenchMemory() {
   } catch { $('wb-mem').textContent = 'not set'; }
 }
 /* ---------- appearance (persisted beside the config, never web storage) ---------- */
+/* ---------- wallpaper ---------- */
+// The person's own picture sits behind the three panes. Each pane is filled
+// with its theme's pane colour, only as see-through as the text on it allows:
+// every text colour keeps 4.5:1 contrast over every part of the picture. The
+// slider can make the picture fainter than that limit, never stronger.
+var wallpaperState = { dataUrl: '', strength: 50, pixels: null, minOpacity: 1 };
+function colorToRgb(value) {
+  const v = String(value || '').trim();
+  if (!v || typeof document.createElement !== 'function') return null;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext && canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  canvas.width = canvas.height = 1;
+  ctx.clearRect(0, 0, 1, 1);
+  ctx.fillStyle = '#000';
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, 1, 1);
+  const d = ctx.getImageData(0, 0, 1, 1).data;
+  return [d[0], d[1], d[2]];
+}
+function relLuminance(rgb) {
+  const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]);
+}
+function contrastRatio(a, b) {
+  const x = relLuminance(a), y = relLuminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+// Lowest pane opacity (0..1) where each text colour keeps `ratio` over every
+// sampled patch of the picture. A colour that fails on the solid pane too is a
+// theme matter, not a wallpaper one, so it is left out of the judgement.
+function readableOpacity(pixels, pane, texts, ratio = 4.5) {
+  const judged = texts.filter((t) => contrastRatio(t, pane) >= ratio);
+  if (!pixels || !pixels.length || !judged.length) return 1;
+  const ok = (a) => pixels.every((p) => {
+    const bg = [0, 1, 2].map((i) => a * pane[i] + (1 - a) * p[i]);
+    return judged.every((t) => contrastRatio(t, bg) >= ratio);
+  });
+  let lo = 0, hi = 1;
+  if (ok(0)) return 0;
+  for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (ok(mid)) hi = mid; else lo = mid; }
+  return Math.min(1, hi + 0.01);
+}
+function samplePicture(dataUrl) {
+  return new Promise((resolve) => {
+    if (typeof Image !== 'function') { resolve(null); return; }
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const w = 64, h = 36;
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, w, h);
+        const d = ctx.getImageData(0, 0, w, h).data;
+        const pixels = [];
+        for (let i = 0; i < d.length; i += 4) pixels.push([d[i], d[i + 1], d[i + 2]]);
+        resolve(pixels);
+      } catch { resolve(null); }
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataUrl;
+  });
+}
+function setPaneFill(value) {
+  const style = document.body.style;
+  if (typeof style.setProperty !== 'function') return;
+  if (value) style.setProperty('--glass-fill', value); else style.removeProperty('--glass-fill');
+}
+function themePaneColor() {
+  setPaneFill('');
+  const css = getComputedStyle(document.body);
+  return colorToRgb(css.getPropertyValue('--glass-fill')) || colorToRgb(css.getPropertyValue('--color-background')) || [255, 255, 255];
+}
+function refreshWallpaper() {
+  const layer = $('wallpaper');
+  if (!wallpaperState.dataUrl) {
+    document.body.classList.remove('has-wallpaper');
+    setPaneFill('');
+    if (layer) layer.style.backgroundImage = '';
+    return;
+  }
+  const pane = themePaneColor();
+  const css = getComputedStyle(document.body);
+  const texts = ['--color-foreground', '--color-muted-fg', '--color-primary'].map((name) => colorToRgb(css.getPropertyValue(name))).filter(Boolean);
+  wallpaperState.minOpacity = wallpaperState.pixels ? readableOpacity(wallpaperState.pixels, pane, texts) : 1;
+  const shown = Math.max(0, Math.min(100, wallpaperState.strength)) / 100;
+  const opacity = 1 - shown * (1 - wallpaperState.minOpacity);
+  setPaneFill(`rgb(${pane[0]} ${pane[1]} ${pane[2]} / ${opacity.toFixed(3)})`);
+  if (layer) layer.style.backgroundImage = `url("${wallpaperState.dataUrl}")`;
+  document.body.classList.add('has-wallpaper');
+}
+function renderWallpaperSettings(message) {
+  const has = !!wallpaperState.dataUrl;
+  const preview = $('wallpaper-preview');
+  if (preview) { preview.hidden = !has; if (has) preview.src = wallpaperState.dataUrl; else preview.removeAttribute?.('src'); }
+  const empty = $('wallpaper-empty'); if (empty) empty.hidden = has;
+  $('btn-wallpaper-clear').disabled = !has;
+  const slider = $('wallpaper-strength');
+  slider.disabled = !has;
+  slider.value = String(wallpaperState.strength);
+  // With a picture set, its own slider decides how see-through the panels are.
+  const glass = $('glass-opacity');
+  if (glass) glass.disabled = has;
+  const glassHint = $('glass-opacity-hint');
+  if (glassHint) glassHint.textContent = has ? 'Your wallpaper sets how see-through the panels are. Use the wallpaper slider below.' : 'Lower lets more of the background through the panels.';
+  const status = $('wallpaper-status');
+  if (message) status.textContent = message;
+  else if (!has) status.textContent = 'PNG, JPG or WebP, up to 20 MB. The picture is copied into Muse\'s folder on this computer and works with every theme.';
+  else if (wallpaperState.minOpacity >= 0.97) status.textContent = 'This picture is busy or very bright, so it shows mainly between the panels. That keeps the text readable.';
+  else status.textContent = 'Muse limits how much of the picture shows through the panels so text stays readable in this theme.';
+}
+async function useWallpaper(info) {
+  wallpaperState.dataUrl = info && info.dataUrl ? String(info.dataUrl) : '';
+  wallpaperState.strength = info && Number.isFinite(Number(info.strength)) ? Number(info.strength) : 50;
+  wallpaperState.pixels = wallpaperState.dataUrl ? await samplePicture(wallpaperState.dataUrl) : null;
+  refreshWallpaper();
+  renderWallpaperSettings();
+}
+$('btn-wallpaper-choose').addEventListener('click', async () => {
+  const button = $('btn-wallpaper-choose');
+  button.disabled = true;
+  renderWallpaperSettings('Opening the picture…');
+  try {
+    const res = await window.muse?.chooseWallpaper?.();
+    if (res && res.ok && res.wallpaper) await useWallpaper(res.wallpaper);
+    else if (res && res.cancelled) renderWallpaperSettings();
+    else renderWallpaperSettings(`Could not use that picture: ${(res && res.error) || 'unknown error'}`);
+  } catch (e) { renderWallpaperSettings(`Could not use that picture: ${e.message || e}`); }
+  finally { button.disabled = false; }
+});
+$('btn-wallpaper-clear').addEventListener('click', async () => {
+  try {
+    const res = await window.muse?.clearWallpaper?.();
+    if (res && res.ok === false) { renderWallpaperSettings(`Could not remove the picture: ${res.error}`); return; }
+    await useWallpaper(null);
+    renderWallpaperSettings('Picture removed. The theme background is back.');
+  } catch (e) { renderWallpaperSettings(`Could not remove the picture: ${e.message || e}`); }
+});
+$('wallpaper-strength').addEventListener('input', () => {
+  wallpaperState.strength = Number($('wallpaper-strength').value) || 0;
+  refreshWallpaper();
+});
+$('wallpaper-strength').addEventListener('change', () => {
+  try { window.muse?.setWallpaperStrength?.(wallpaperState.strength); } catch {}
+});
+try {
+  window.muse?.getWallpaper?.().then((res) => { if (res && res.ok && res.wallpaper) useWallpaper(res.wallpaper); }).catch(() => {});
+} catch {}
+
 const THEMES = ['instrument', 'instrument-night', 'light', 'dark', 'krishna', 'win7', 'retro', 'shiva'];
 const THEME_LABELS = { instrument: 'Instrument', 'instrument-night': 'Instrument Night', light: 'Light', dark: 'Dark', krishna: 'Krishna', win7: 'Windows 7', retro: 'Retro', shiva: 'Shiva' };
 const INSTRUMENT_THEMES = ['instrument', 'instrument-night'];
@@ -3878,6 +4028,8 @@ function applyTheme(name) {
   }
   syncDensityPanel(name);
   if (typeof window.__museShaderRefresh === 'function') window.__museShaderRefresh();
+  // Pane and text colours changed: work out the picture's limit again.
+  refreshWallpaper();
 }
 let currentTheme = document.body.dataset?.theme || 'instrument';
 function setTheme(name, quiet = false) {
@@ -4996,6 +5148,8 @@ async function runResearchBrief(topic) {
   };
 
   const toggle = document.getElementById('pref-shader');
+  // The moving glow starts off: it is decoration, and still is the calmer default.
+  if (toggle && !toggle.checked) document.body.classList.add('shader-off');
   if (toggle) {
     toggle.addEventListener('change', () => {
       document.body.classList.toggle('shader-off', !toggle.checked);

@@ -932,7 +932,7 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
   <div class="menubar-pop" id="menubar-pop" hidden role="menu" aria-label="Menu"></div>
 </div>
 
-<div id="bg-shader" aria-hidden="true"></div>
+<div id="bg-shader" aria-hidden="true"></div><div id="wallpaper" aria-hidden="true"></div>
 
 <div id="splash" aria-hidden="true">
   <div class="s-dots"></div>
@@ -1208,7 +1208,7 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
   <section id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <header class="settings-header">
       <div class="settings-emblem" aria-hidden="true">✳</div>
-      <div><span class="settings-eyebrow">MAKE IT YOURS</span><h2 id="settings-title" data-i18n="settings.title">Settings</h2><p>Your models, your workspace, your rhythm.</p></div>
+      <div><span class="settings-eyebrow">Make it yours</span><h2 id="settings-title" data-i18n="settings.title">Settings</h2><p>Your models, your workspace, your rhythm.</p></div>
       <span class="settings-local">On this device</span>
     </header>
     <div class="settings-layout">
@@ -1219,7 +1219,7 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
         <button role="tab" id="tab-mcp" data-tab="mcp" aria-controls="panel-mcp" aria-selected="false"><span aria-hidden="true">⊕</span><span>Integrations<small>MCP tool servers</small></span></button>
         <button role="tab" id="tab-shortcuts" data-tab="shortcuts" aria-controls="panel-shortcuts" aria-selected="false"><span aria-hidden="true">⌘</span><span>Shortcuts<small>Move a little faster</small></span></button>
         <button role="tab" id="tab-about" data-tab="about" aria-controls="panel-about" aria-selected="false"><span aria-hidden="true">✳</span><span>About<small>Version &amp; your data</small></span></button>
-        <div class="settings-preview"><span class="settings-eyebrow">YOUR CONNECTION</span><strong id="settings-model-preview">Choose a model</strong><span id="settings-endpoint-preview">Your model endpoint</span></div>
+        <div class="settings-preview"><span class="settings-eyebrow">Your connection</span><strong id="settings-model-preview">Choose a model</strong><span id="settings-endpoint-preview">Your model endpoint</span></div>
       </nav>
       <div class="settings-content">
         <section id="panel-connection" role="tabpanel" aria-labelledby="tab-connection">
@@ -1385,10 +1385,26 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
             <div class="pref" style="flex-direction:column;gap:8px">
               <label for="glass-opacity" style="font-weight:600;font-size:13px">Glass opacity <span id="glass-opacity-val" style="font-weight:400;color:var(--color-muted-fg)">78%</span></label>
               <input type="range" id="glass-opacity" min="10" max="95" step="1" value="78" aria-label="Glass pane opacity">
-              <p class="hint" style="margin-top:0">Lower = more shader visible through the panes.</p>
+              <p class="hint" id="glass-opacity-hint" style="margin-top:0">Lower lets more of the background through the panels.</p>
             </div>
-            <label class="pref"><input type="checkbox" id="pref-shader" checked><span>Ambient shader glow (background + emblem heat)</span></label>
-            <p class="hint" data-i18n="settings.appearanceHint">Theme and density are saved on this device. Glass opacity and the shader glow reset on reload.</p>
+            <label class="pref"><input type="checkbox" id="pref-shader"><span>Moving background glow</span></label>
+            <div class="pref wallpaper-pref" style="flex-direction:column">
+              <span style="font-weight:600;font-size:13px">Wallpaper</span>
+              <div class="wallpaper-row">
+                <img id="wallpaper-preview" class="wallpaper-preview" alt="Your wallpaper" width="160" height="90" hidden>
+                <div id="wallpaper-empty" class="wallpaper-empty">No picture</div>
+                <div class="wallpaper-actions">
+                  <button type="button" class="btn-ghost" id="btn-wallpaper-choose">Choose a picture…</button>
+                  <button type="button" class="btn-ghost" id="btn-wallpaper-clear" disabled>Remove picture</button>
+                </div>
+              </div>
+              <div class="wallpaper-strength">
+                <label for="wallpaper-strength" style="font-weight:600;font-size:13px">How much of the picture shows</label>
+                <input type="range" id="wallpaper-strength" min="0" max="100" step="5" value="50" disabled>
+              </div>
+              <p class="hint" id="wallpaper-status" role="status" aria-live="polite">PNG, JPG or WebP, up to 20 MB. The picture is copied into Muse's folder on this computer and works with every theme.</p>
+            </div>
+            <p class="hint" data-i18n="settings.appearanceHint">Theme, density and wallpaper are saved on this device. Glass opacity and the background glow reset on reload.</p>
           </div>
           <label class="pref"><input type="checkbox" id="pref-enter" checked><span data-i18n="settings.enterToSend">Enter to send</span></label>
           <div class="pref" style="flex-direction:column;gap:8px">
@@ -1553,5 +1569,6 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
 <script src="lib/learning-panel.js"></script>
 <link rel="stylesheet" href="design-panel.css">
 <script src="lib/design-panel.js"></script>
+<link rel="stylesheet" href="revamp.css">
 <script src="lib/charts.js"></script>
 <script src="renderer.js"></script></body></html>

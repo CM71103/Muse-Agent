@@ -362,6 +362,18 @@ app.whenReady().then(async()=>{try{
   }
   await js("setTheme('dark')");await pause(400);
  }
+ // the person's own wallpaper: a harsh test picture (bright gradient with pure
+ // white and pure black blocks) must still leave every text colour at 4.5:1
+ const wallpaperPicture="(()=>{const c=document.createElement('canvas');c.width=640;c.height=360;const x=c.getContext('2d');const g=x.createLinearGradient(0,0,640,360);g.addColorStop(0,'#ff7a00');g.addColorStop(.5,'#2bd4ff');g.addColorStop(1,'#6a00ff');x.fillStyle=g;x.fillRect(0,0,640,360);x.fillStyle='#fff';x.fillRect(40,40,180,120);x.fillStyle='#000';x.fillRect(420,200,180,120);return c.toDataURL('image/png')})()";
+ for(const th of ['light','dark','krishna','retro']){
+  await js("setTheme('"+th+"');useWallpaper({dataUrl:"+wallpaperPicture+",strength:100})");await pause(900);
+  assert.equal(await js("document.body.classList.contains('has-wallpaper')&&getComputedStyle(document.getElementById('wallpaper')).display!=='none'"),true,th+': the picture shows');
+  const worst=await js("(()=>{const css=getComputedStyle(document.body);const pane=themePaneColor();refreshWallpaper();const a=Number(document.body.style.getPropertyValue('--glass-fill').split('/').pop().replace(')','').trim());const texts=['--color-foreground','--color-muted-fg','--color-primary'].map(n=>colorToRgb(css.getPropertyValue(n))).filter(t=>contrastRatio(t,pane)>=4.5);let w=99;for(const p of wallpaperState.pixels)for(const t of texts){const bg=[0,1,2].map(i=>a*pane[i]+(1-a)*p[i]);w=Math.min(w,contrastRatio(t,bg))}return w})()");
+  assert.ok(worst>=4.5,th+': text over the wallpaper keeps 4.5:1, got '+worst);
+  await shot('wallpaper-'+th);
+ }
+ await js("setTheme('dark');useWallpaper(null)");await pause(300);
+ assert.equal(await js("document.body.classList.contains('has-wallpaper')||!!document.body.style.getPropertyValue('--glass-fill')"),false,'removing the picture restores the theme');
  await js("openDashboardView('d1')");await pause(500);await shot('dashboards');
  assert.equal(await js("document.querySelector('[data-nav=dashboards]').getAttribute('aria-pressed')"),'true','nav pill state must follow the Dashboards view');
  assert.equal(await js("document.querySelector('[data-nav=chat]').getAttribute('aria-pressed')"),'false','Chat must not stay marked active');
