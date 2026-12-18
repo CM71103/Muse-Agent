@@ -43,6 +43,14 @@ function validateSettingsPatch(patch: unknown): Record<string, any> {
   if (value.temperature !== undefined && (!Number.isFinite(value.temperature) || value.temperature < 0 || value.temperature > 2)) {
     throw new Error('temperature must be a finite number between 0 and 2');
   }
+  if (value.effort !== undefined && !['low', 'medium', 'high', 'xhigh', 'max'].includes(value.effort)) throw new Error('effort must be low, medium, high, xhigh or max');
+  for (const key of ['claude_web', 'claude_compaction', 'claude_fallbacks', 'claude_batch']) {
+    if (value[key] !== undefined && typeof value[key] !== 'boolean') throw new Error(`${key} must be true or false`);
+  }
+  if (value.goal_task_budget !== undefined && (!Number.isSafeInteger(value.goal_task_budget) || value.goal_task_budget < 0
+    || (value.goal_task_budget > 0 && value.goal_task_budget < 20000) || value.goal_task_budget > 10000000)) {
+    throw new Error('The goal token budget must be 0 (none) or between 20,000 and 10,000,000');
+  }
   for (const key of ['max_tokens', 'context_tokens']) {
     if (value[key] !== undefined && (!Number.isSafeInteger(value[key]) || value[key] <= 0)) throw new Error(`${key} must be a positive integer`);
   }
@@ -57,7 +65,10 @@ function assertConnectionKeyOrigins(cfg: Config, patch: Record<string, any>) {
   const explicitChatKey = patch.api_key?.trim();
   const savedChatKey = cfg.llm.api_key || process.env[cfg.llm.api_key_env || 'MUSE_LLM_API_KEY'] || '';
   const savedChatOrigin = cfg.llm.key_origin || origin(cfg.llm.base_url);
-  if (savedChatKey && !explicitChatKey && origin(chatEndpoint) !== savedChatOrigin.toLowerCase()) {
+  // Claude can run on the "ant auth login" sign-in, so it may be saved without
+  // a key; the old key stays tied to its own origin and is never sent there.
+  const claudeEndpoint = /^https:\/\/(?:[^/:@]+\.)?anthropic\.com(?:[:/]|$)/i.test(String(chatEndpoint || ''));
+  if (savedChatKey && !explicitChatKey && !claudeEndpoint && origin(chatEndpoint) !== savedChatOrigin.toLowerCase()) {
     throw new Error('Enter an API key for this endpoint; the saved chat key belongs to a different origin');
   }
   const oldEmbedEndpoint = cfg.memory.embed_base_url || cfg.llm.base_url;
@@ -101,8 +112,8 @@ function embeddingSettingsChanged(memory: any, cfg: Config) {
 function applyChatSettings(agent: any, cfg: Config) {
   if (!agent) return;
   agent.cfg = cfg;
-  agent.llm = new (require('../harness/llm').LlmClient)(cfg);
-  agent.ctxBudget = cfg.llm.context_tokens || 200000;
+  agent.llm = require('../harness/claude-llm').createLlmClient(cfg);
+  agent.ctxBudget = agent.llm.isClaude ? agent.llm.contextWindow : (cfg.llm.context_tokens || 200000);
   if (agent.memory) {
     agent.memory.cfg = cfg;
     agent.memory.memCfg = cfg.memory;

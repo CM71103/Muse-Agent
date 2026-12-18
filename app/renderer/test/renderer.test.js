@@ -596,3 +596,30 @@ test('"remember that …" saves to personal memory and still reaches Muse; /reme
  await t.run("input.value='remember when we fixed the build?'; submit()");
  assert.equal(added.length,2,'a question about the past is not a memory');
 });
+
+test('Use Claude fills the connection, shows the Claude card and saves its options',async()=>{
+ let saved=null;const t=setup({getSettings:async()=>connectionSettings,saveSettings:async p=>{saved=p;return {ok:true,model:p.model};}});
+ await t.run('openSettings()');
+ assert.equal(t.nodes.get('claude-options').hidden,true);
+ // The fake page has no Event or dispatchEvent; give the two fields the browser's behaviour.
+ t.c.Event=class{constructor(type){this.type=type;}};
+ for(const id of ['f-base','model-list'])t.nodes.get(id).dispatchEvent=function(e){for(const fn of this.listeners[e.type]||[])fn(e);};
+ t.nodes.get('btn-use-claude').click();
+ assert.equal(t.nodes.get('f-base').value,'https://api.anthropic.com/v1');
+ assert.equal(t.nodes.get('model-list').value,'claude-opus-5-5');
+ assert.equal(t.nodes.get('f-key').value,'');
+ assert.match(t.nodes.get('chat-key-hint').textContent,/ant auth login/);
+ assert.equal(t.nodes.get('claude-options').hidden,false);
+ t.nodes.get('f-claude-effort').value='max';t.nodes.get('f-claude-web').checked=false;t.nodes.get('f-claude-budget').value='120000';
+ for(const fn of t.nodes.get('f-claude-effort').listeners.change||[])fn();
+ await saveConnection(t);
+ assert.equal(saved.effort,'max');assert.equal(saved.claude_web,false);assert.equal(saved.goal_task_budget,120000);
+ editSetting(t,'f-base','https://models.example/v1');
+ assert.equal(t.nodes.get('claude-options').hidden,true);
+});
+
+test('a missing Claude sign-in error points to ant auth login',async()=>{
+ const t=setup();
+ const help=await t.run('errorHelp("No API key. Sign in with \\"ant auth login\\" in a terminal, or add a Claude API key in Settings.")');
+ assert.match(help.message,/ant auth login/);assert.equal(help.actions[0],'settings');
+});

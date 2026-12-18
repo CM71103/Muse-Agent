@@ -62,6 +62,8 @@ function writeSections(cfg, file) {
     temperature: cfg.llm.temperature,
     max_tokens: cfg.llm.max_tokens,
     context_tokens: cfg.llm.context_tokens,
+    ...Object.fromEntries(['effort', 'claude_web', 'claude_compaction', 'claude_fallbacks', 'claude_batch', 'goal_task_budget']
+      .filter(k => cfg.llm[k] !== undefined).map(k => [k, cfg.llm[k]])),
   };
   doc.agent = {
     max_turns: cfg.agent.max_turns,

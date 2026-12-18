@@ -20,7 +20,6 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const { LlmClient } = require('./llm');
 const research = require('./research');
 const critic = require('./critic');
 
@@ -47,8 +46,7 @@ function textOf(res) {
 // supply its own - the orchestrator never reaches for a global.
 function clientFor(cfg, deps = {}) {
   if (deps && typeof deps.clientFactory === 'function') return deps.clientFactory(cfg);
-  const { LlmClient } = require('./llm');
-  return new LlmClient(cfg);
+  return require('./claude-llm').createLlmClient(cfg);
 }
 
 async function ask(client, { system, user, signal, temperature }) {

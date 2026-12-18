@@ -21,6 +21,13 @@ const DEFAULTS = {
     max_tokens: 8192,
     // compaction threshold (tokens). Compact when history estimate crosses ~85% of this.
     context_tokens: 200000,
+    // Claude only (base_url on anthropic.com). See claude-llm.js.
+    effort: 'high',                  // low | medium | high | xhigh | max
+    claude_web: true,                // Anthropic-hosted web search and fetch, with sources
+    claude_compaction: true,         // server summarizes old turns in long sessions
+    claude_fallbacks: true,          // retry a declined request on another Claude model
+    claude_batch: false,             // background learning as a half-price batch
+    goal_task_budget: 0,             // tokens for a whole /goal run; 0 = none, minimum 20000
   },
   research: {
     // Scholarly search (search_papers / read_paper / cite_source).

@@ -54,6 +54,17 @@ Muse has no account of its own and ships no key. You bring a provider key: OpenA
 
 **Free online models.** With no local server running, the same card offers free tiers from Google Gemini, Groq, OpenRouter (its free models), Cerebras, Mistral and NVIDIA; **Settings → Connection** shows them as **Start free with** buttons. Pick one, press **Get a free key** to sign up on its site, and paste the key in Settings. Muse lists that service's models, keeps the ones that can chat (on OpenRouter only the free ones) and picks one to start with. The key is yours and is only sent to the service it was saved for. Free tiers have daily limits and may use prompts to train models, so keep private work on a local model.
 
+**Claude.** Muse also talks to Claude directly, through Anthropic's own SDK rather than the OpenAI-style API. In **Settings → Connection** press **Use Claude**: it fills in `https://api.anthropic.com/v1` and Claude Opus 5.5. Sign in once with `ant auth login` in a terminal (Anthropic's CLI; it opens a browser tab for your Claude Console account and stores no key in Muse), or paste a Claude API key instead. A key saved for another provider is never sent to Anthropic. With Claude connected, a **Claude** card in the same tab sets:
+
+- **How hard Claude thinks**, from Low to Max (default High). Claude decides per step how much to think; this sets how far it goes.
+- **Web search and reading**, run on Anthropic's side, with the sources listed under the answer. It replaces Muse's own web tools while it is on.
+- **Summaries of long sessions**, so a long run keeps going past the context limit. Claude models have a 1M-token window.
+- **Retry on another Claude model** when Claude declines a request.
+- **Background learning as a batch**, at half the price; results can take minutes.
+- **A token budget for `/goal`**: Claude paces a whole goal run to fit it (0 for none, otherwise at least 20,000).
+
+Other things happen on their own with Claude: the conversation is cached between steps, so each step of a long run costs less; Claude reads attached PDFs itself, pages and figures included, instead of only their extracted text; independent tool calls run together; and near the context limit Muse asks Claude for the exact token count instead of estimating.
+
 **Settings → Connection**: base URL, API key, model. Press **Fetch models**, pick the ones you want in the chat picker, tick **In chat**, then **Save connection**.
 
 ![Searchable model library, with a separate checkbox for each model's chat visibility](docs/images/model-library.png)

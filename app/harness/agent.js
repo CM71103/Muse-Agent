@@ -3,7 +3,7 @@
 //   system prompt -> user msg -> [LLM -> tool_calls -> sentinel gate -> execute -> results]xN -> final text
 // Emits events for UI: {type:'message'|'tool_call'|'tool_result'|'approval_request'|'turn'|'error'|'done'}
 
-const { LlmClient } = require('./llm');
+const { createLlmClient } = require('./claude-llm');
 const { buildTools, toSchema } = require('./tools');
 const { Sentinel, canonicalPath } = require('./sentinel');
 const session = require('./session');
@@ -91,7 +91,7 @@ function permissionModeLine(mode) {
 class Agent {
   constructor(cfg, opts = {}) {
     this.cfg = cfg;
-    this.llm = new LlmClient(cfg);
+    this.llm = createLlmClient(cfg);
     // Subagent children construct with opts.disableSubagent so the child's
     // tool registry excludes spawn_agent (no nesting, enforced twice).
     const { tools, map } = buildTools(cfg, {
@@ -103,7 +103,7 @@ class Agent {
     this.sentinel = new Sentinel(cfg, { approver: opts.approver });
     this.isSubagent = !!opts.disableSubagent;
     this.maxTurns = cfg.agent.max_turns || 80;
-    this.ctxBudget = cfg.llm.context_tokens || 200000;   // tokens; compact before exceeding
+    this.ctxBudget = this.llm.isClaude ? this.llm.contextWindow : (cfg.llm.context_tokens || 200000);   // tokens; compact before exceeding
     this.tainted = false;                 // set when private data read
     this.events = opts.onEvent || (() => {});
     this.history = [];                   // full OpenAI-format message history
@@ -277,7 +277,8 @@ class Agent {
   }
 
   estimateHistoryTokens() {
-    return this.history.reduce((sum, m) => sum + Agent.estimateTokens(m), 0);
+    const live = this.llm && this.llm.liveSlice ? this.llm.liveSlice(this.history) : this.history;
+    return live.reduce((sum, m) => sum + Agent.estimateTokens(m), 0);
   }
 
   // Keep the protocol valid: every tool msg keeps its id; we only shrink content.

@@ -51,6 +51,7 @@ function assembleAttachments(agent, raw, commandId) {
   const textBits = [];
 
   const imageParts = [];
+  const docParts = [];
   const dropped = [];
   for (const meta of metas) {
     if (meta.kind === 'image') {
@@ -67,6 +68,12 @@ function assembleAttachments(agent, raw, commandId) {
       }
       dropped.push(meta.name);
       if (meta.text) textBits.push(`[attached image (text extracted locally): ${meta.name}]\n${meta.text}`);
+    } else if (meta.kind === 'pdf' && agent && agent.llm && agent.llm.isClaude && meta.bytes <= 32 * 1024 * 1024) {
+      // Claude reads the PDF itself, pages and figures included. The local
+      // text stays on the part in case the session moves to another model.
+      docParts.push({ type: 'muse_document', id: meta.id, name: meta.name,
+        fallback_text: meta.text ? `[attached file: ${meta.name}]\n${meta.text}` : `[attached file: ${meta.name}]` });
+      textBits.push(`[attached PDF: ${meta.name}]`);
     } else if (meta.text) {
       textBits.push(`[attached file: ${meta.name}${meta.pages ? ` (${meta.pages} page${meta.pages === 1 ? '' : 's'})`: ''}]\n${meta.text}`);
     }
@@ -75,7 +82,7 @@ function assembleAttachments(agent, raw, commandId) {
   // No pixels needed (model is text-only): the extracted text carries it.
   const body = [String(raw || ''), ...textBits].filter(Boolean).join('\n\n');
   parts.push({ type: 'text', text: body });
-  parts.push(...imageParts);
+  parts.push(...docParts, ...imageParts);
 
   if (dropped.length) {
     try {

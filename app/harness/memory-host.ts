@@ -21,6 +21,14 @@ module.exports = {
         }
       }
     } catch { /* capability check is best-effort */ }
+    // A PDF goes to Claude as the document itself; other models get its text.
+    if (!this.llm?.isClaude) {
+      for (const m of messages) {
+        if (!m || !Array.isArray(m.content)) continue;
+        m.content = m.content.map((p: any) => p && p.type === 'muse_document'
+          ? { type: 'text', text: p.fallback_text || `[attached file: ${p.name || 'document'}]` } : p);
+      }
+    }
     require('./tool-images.ts').appendToolImages(this, messages);
     if (ctx?.turn_id) {
       this.memory.commitPrepared(ctx); // Revalidate deleted/revoked records at every send.
@@ -29,13 +37,23 @@ module.exports = {
         throw new Error('Memory payload changed before send; retry turn to repack.');
       }
     }
-    const input = messages.reduce((n: number, message: any) => n + Agent.estimateTokens(message), 0)
+    // After a Claude compaction the server reads only from the summary on.
+    const counted = this.llm?.liveSlice ? this.llm.liveSlice(messages) : messages;
+    let input = counted.reduce((n: number, message: any) => n + Agent.estimateTokens(message), 0)
       + Agent.estimateTokens({ content: JSON.stringify(tools) });
-    if (input + (this.cfg.llm.max_tokens || 8192) + 256 > this.ctxBudget) {
+    const reserve = (this.cfg.llm.max_tokens || 8192) + 256;
+    // The estimate is rough; near the limit ask Claude for the exact count.
+    if (this.llm?.countTokens && input + reserve > this.ctxBudget * 0.7) {
+      const exact = await this.llm.countTokens(counted, tools, { signal });
+      if (typeof exact === 'number') input = exact;
+    }
+    if (input + reserve > this.ctxBudget) {
       if (ctx?.turn_id) this.memory.failTurn(ctx.turn_id, 'unknown', 'request_budget_overflow');
       throw new Error('Request exceeds context limit; shorten conversation or raise context limit.');
     }
-    const result = await this.llm.chat(messages, tools, { signal, ...streamEvents });
+    // Goal mode gives Claude a token budget for the whole loop, when one is set.
+    const taskBudget = this._goalActive && this.llm?.isClaude ? this.llm.settings.goalTaskBudget : 0;
+    const result = await this.llm.chat(messages, tools, { signal, ...streamEvents, ...(taskBudget ? { taskBudget } : {}) });
     if (ctx?.turn_id && !ctx._acknowledged) {
       this.memory.acknowledgeSent(ctx.turn_id, ctx.packed_ids,
         hashText(Agent.memorySectionOf(messages)), ctx.citation_map);

@@ -37,6 +37,21 @@ async function fetchModels(baseUrl, apiKey, opts = {}) {
     if (opts.signal.aborted) ac.abort();
     else opts.signal.addEventListener('abort', () => ac.abort(), { once: true });
   }
+  // Claude's model list goes through the SDK: it sends the key the Anthropic
+  // way, or uses the "ant auth login" sign-in when no key is saved.
+  if (/(^|\.)anthropic\.com$/.test(new URL(base).hostname)) {
+    try {
+      const Anthropic = require('@anthropic-ai/sdk').default || require('@anthropic-ai/sdk');
+      const client = new Anthropic({ ...(key ? { apiKey: key } : {}), baseURL: base.replace(/\/v1$/, ''), timeout: timeoutMs, maxRetries: 1 });
+      const ids = [];
+      for await (const m of client.models.list({ limit: 100 }, { signal: ac.signal })) if (m && m.id) ids.push(m.id);
+      return ids.sort((a, b) => a.localeCompare(b));
+    } catch (e) {
+      if (e && (e.name === 'AbortError' || /abort/i.test(String(e.constructor && e.constructor.name)))) throw new Error(`timed out after ${timeoutMs / 1000}s`);
+      if (e && e.status) throw new Error(`HTTP ${e.status}: ${String(e.message || '').slice(0, 200)}`);
+      throw new Error(/api key|apiKey|credentials|auth/i.test(String(e && e.message)) ? 'No Claude sign-in. Run "ant auth login" in a terminal, or enter a Claude API key.' : String(e && e.message || e));
+    } finally { clearTimeout(t); }
+  }
   try {
     const res = await fetch(`${base}/models`, {
       headers: key ? { authorization: `Bearer ${key}` } : {},

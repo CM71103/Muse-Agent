@@ -1,7 +1,7 @@
 {
   "name": "muse-agent",
   "productName": "Muse Agent",
-  "version": "0.1.28",
+  "version": "0.1.29",
   "description": "Personal AI agent - Electron shell + Node harness",
   "author": "CM71103",
   "license": "MIT",
@@ -58,7 +58,8 @@
       "!node_modules/**/*.d.ts",
       "!node_modules/**/*.d.cts",
       "!node_modules/**/*.d.mts",
-      "!node_modules/@modelcontextprotocol/sdk/dist/esm/**"
+      "!node_modules/@modelcontextprotocol/sdk/dist/esm/**",
+      "!node_modules/@anthropic-ai/sdk/src/**"
     ],
     "extraResources": [
       {
@@ -115,6 +116,7 @@
     ]
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
     "@astryxdesign/core": "^0.7.17",
     "@astryxdesign/theme-neutral": "^0.7.17",
     "@huggingface/tokenizers": "0.2.0",

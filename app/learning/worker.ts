@@ -1,6 +1,6 @@
 const {randomUUID}=require('node:crypto');
 const {createLearningStore}=require('./store.ts');
-const {LlmClient}=require('../harness/llm');
+const {createLlmClient}=require('../harness/claude-llm');
 const FAILURE_BACKOFF_LIMIT=3;
 function createLearningWorker(options:any){
   const store=options.store||createLearningStore(options.directory),now=options.now||Date.now;
@@ -54,8 +54,9 @@ function createLearningWorker(options:any){
     const reserve=bytes+maxOutput+256,key=store.charge(now(),reserve);job.reserved+=reserve;job.tokens+=reserve;emit();
     // One request only; failed or canceled requests keep their reservation.
     const requestCfg={...cfg,llm:{...cfg.llm,max_tokens:maxOutput,temperature:0.1,retry_attempts:1,timeout_s:45}};
-    const client=options.client?.(requestCfg)||new LlmClient(requestCfg);
-    const result=await client.chat(messages,null,{signal:job.controller.signal});
+    const client=options.client?.(requestCfg)||createLlmClient(requestCfg);
+    // Claude: low effort with room for its thinking; optionally as a half-price batch.
+    const result=await client.chat(messages,null,{signal:job.controller.signal,...(client.isClaude?{maxTokens:Math.max(maxOutput,8000),effort:'low',batch:cfg.llm.claude_batch===true}:{})});
     const u=result?.usage,actual=Number(u?.total_tokens)||Number(u?.prompt_tokens)+Number(u?.completion_tokens);
     store.settle(key,reserve,actual);if(Number.isFinite(actual)&&actual>0)job.tokens+=Math.ceil(actual)-reserve;
     job.reserved-=reserve;checkpoint(job);emit();return result;

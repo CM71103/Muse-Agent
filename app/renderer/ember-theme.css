@@ -288,6 +288,11 @@ footer { padding:10px 24px 17px; }
 #settings .field { margin:16px 0 0; }
 #settings .field label { font-size:11px; font-weight:550; margin-bottom:7px; }
 #settings .field input { min-width:0; min-height:40px; padding:10px 12px; border-radius:9px; font-size:12px; background:var(--color-background); border:1px solid var(--color-input); }
+#settings .field select { width:100%; min-height:40px; padding:8px 10px; border-radius:9px; font-size:12px; color:var(--color-foreground); background:var(--color-background); border:1px solid var(--color-input); }
+#settings .check-row { display:flex; align-items:flex-start; gap:10px; min-height:40px; padding:8px 0; font-size:12px; line-height:1.5; color:var(--color-foreground); cursor:pointer; }
+#settings .check-row input { width:16px; height:16px; margin-top:2px; flex:none; accent-color:var(--color-primary); }
+#settings .claude-connect { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; }
+#settings .claude-connect .hint { flex:1 1 220px; margin:0; }
 #settings .row { gap:8px; }
 #settings .row input { flex:1; }
 #settings .row button { flex-shrink:0; font-size:10px; padding:8px 11px; border:1px solid var(--color-border); border-radius:9px; }

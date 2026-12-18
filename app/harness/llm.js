@@ -29,6 +29,9 @@ function toWireAssistant(canon) {
   if (canon.toolCalls && canon.toolCalls.length) {
     msg.tool_calls = canon.toolCalls.map(c => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.arguments } }));
   }
+  // Claude's own reply blocks (thinking, compaction, web results) go back
+  // unchanged on the next request; see claude-llm.js.
+  if (Array.isArray(canon.native) && canon.native.length) msg._anthropic = canon.native;
   return msg;
 }
 // llm.js - OpenAI-compatible chat client. Works with DeepSeek, OpenAI, OpenRouter,

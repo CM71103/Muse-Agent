@@ -17,7 +17,7 @@ const VISION_PATTERNS = [
   /\bgpt-?4\.2\b/i, /\bgpt-?[45](\.\d+)?-?mini\b/i, /\bchatgpt-4o\b/i,
   // Anthropic
   /\bclaude-?3\b/i, /\bclaude-?3[.\-]\d/i, /\bclaude-?4\b/i, /\bclaude-?sonnet\b/i,
-  /\bclaude-?opus\b/i, /\bclaude-?haiku\b/i, /\bclaude-3-5/i,
+  /\bclaude-?opus\b/i, /\bclaude-?haiku\b/i, /\bclaude-?(?:fable|mythos)\b/i, /\bclaude-3-5/i,
   // Google
   /\bgemini\b/i, /\bgemma-?3\b/i, /\bgoogle-.*(vision|vl)\b/i,
   // Qwen / Alibaba

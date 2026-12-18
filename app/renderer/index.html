@@ -1223,13 +1223,17 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
       </nav>
       <div class="settings-content">
         <section id="panel-connection" role="tabpanel" aria-labelledby="tab-connection">
-          <div class="settings-section-heading"><div><h3 data-i18n="settings.connectTitle">Connect your model</h3><p class="sub" data-i18n="settings.connectSub">Use any OpenAI-compatible endpoint.</p></div><span id="connection-state" role="status">Current connection</span></div>
+          <div class="settings-section-heading"><div><h3 data-i18n="settings.connectTitle">Connect your model</h3><p class="sub" data-i18n="settings.connectSub">Use Claude, or any OpenAI-compatible endpoint.</p></div><span id="connection-state" role="status">Current connection</span></div>
           <div class="settings-card">
           <div class="settings-card-heading"><span class="settings-card-icon" aria-hidden="true">↗</span><div><h4>Model connection</h4><p>Where Muse thinks with you.</p></div></div>
           <div class="field free-providers" id="free-providers" hidden>
             <span class="free-label" id="free-label">Start free with</span>
             <div class="free-chips" id="free-chips" role="group" aria-labelledby="free-label"></div>
             <p class="hint" id="free-hint" aria-live="polite"></p>
+          </div>
+          <div class="field claude-connect">
+            <button type="button" class="claude-chip" id="btn-use-claude">Use Claude</button>
+            <p class="hint">Fills in Anthropic's address and Claude Opus 5.5. Then add an API key below, or leave it empty if you signed in with <code>ant auth login</code>.</p>
           </div>
           <div class="field">
             <label for="f-base" data-i18n="settings.baseUrl">Base URL</label>
@@ -1254,6 +1258,29 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
             <p id="models-status" role="status"></p>
           </div>
           </div>
+          <section id="claude-options" class="settings-card" aria-labelledby="claude-options-title" hidden>
+          <div class="settings-card-heading"><span class="settings-card-icon" aria-hidden="true">✳</span><div><h4 id="claude-options-title">Claude</h4><p>Options that only apply when Muse talks to Claude.</p></div></div>
+          <div class="field">
+            <label for="f-claude-effort">How hard Claude thinks</label>
+            <select id="f-claude-effort">
+              <option value="low">Low: fastest, for simple jobs</option>
+              <option value="medium">Medium</option>
+              <option value="high">High: good for most coding</option>
+              <option value="xhigh">Extra high: hard, long tasks</option>
+              <option value="max">Max: slowest, most thorough</option>
+            </select>
+            <div class="hint">Higher settings take longer and use more tokens.</div>
+          </div>
+          <label class="check-row"><input type="checkbox" id="f-claude-web"> <span>Search and read the web, with sources listed under the answer</span></label>
+          <label class="check-row"><input type="checkbox" id="f-claude-compaction"> <span>Summarize older parts of long sessions so they can keep going</span></label>
+          <label class="check-row"><input type="checkbox" id="f-claude-fallbacks"> <span>If Claude declines a request, retry it on another Claude model</span></label>
+          <label class="check-row"><input type="checkbox" id="f-claude-batch"> <span>Run background learning as a batch: half the price, can take minutes</span></label>
+          <div class="field">
+            <label for="f-claude-budget">Token budget for <code>/goal</code></label>
+            <input id="f-claude-budget" type="number" min="0" step="10000" inputmode="numeric" placeholder="0">
+            <div class="hint">Claude paces a whole goal run to fit this many tokens. 0 means no budget; otherwise at least 20,000.</div>
+          </div>
+          </section>
           <details id="connection-advanced" class="settings-card settings-advanced">
           <summary><span class="settings-card-icon" aria-hidden="true">✧</span><span class="settings-advanced-label">Memory embeddings</span><span class="settings-expand" aria-hidden="true">＋</span><small id="embed-key-summary">Optional · customize how Muse recalls context</small></summary>
           <div class="settings-advanced-body">

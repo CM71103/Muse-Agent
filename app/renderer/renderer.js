@@ -40,6 +40,7 @@ function errorHelp(error) {
   const local = /127\.0\.0\.1|localhost|\[::1\]/i.test(text + ' ' + (llm.base_url || ''));
   if (/LLM HTTP 429|too many requests|rate.?limit/i.test(text)) return { message: 'The selected model provider reached its request limit (HTTP 429). Wait briefly or switch models, then try again.', actions: ['retry', 'model'] };
   if (/LENGTH_NO_OUTPUT|used its entire \d+-token response limit|returned no text after using its \d+-token response limit/i.test(text)) return { message: 'The model used its response limit without returning an answer. Try a non-reasoning model or increase llm.max_tokens in config.toml if your provider supports it.', actions: ['model'] };
+  if (/ant auth login/.test(text)) return { message: 'Muse has no Claude sign-in. Run "ant auth login" in a terminal, or add a Claude API key in Settings.', actions: ['settings'] };
   if (/No API key|LLM HTTP 40[13]\b|invalid.{0,24}api.?key|incorrect api key|unauthori[sz]ed/i.test(text)) return { message: local ? 'The model server on this computer refused the request. Check its settings, then try again.' : 'The model provider did not accept your API key. Add or check the key in Settings.', actions: ['settings'] };
   if (/LLM HTTP 404\b|model.{0,40}(not found|does not exist|is not available)/i.test(text)) return { message: `The provider could not find the model "${llm.model || 'selected'}". Pick another model.`, actions: ['model'] };
   if (/context.{0,24}(length|window)|maximum context|prompt is too long|too many tokens/i.test(text)) return { message: 'This conversation is now too long for the model. Start a new session, or pick a model that reads more at once.', actions: ['new', 'model'] };
@@ -2554,6 +2555,52 @@ function chooseFreeProvider(p) {
   renderFreeHint();
   $('f-key').focus();
 }
+// Claude: its options card shows while the endpoint is Anthropic's.
+const CLAUDE_BASE = 'https://api.anthropic.com/v1';
+function isClaudeBase(base) {
+  try { return /(^|\.)anthropic\.com$/i.test(new URL(String(base || '').trim()).hostname); } catch { return false; }
+}
+function renderClaudeOptions() {
+  const card = $('claude-options');
+  if (card) card.hidden = !isClaudeBase($('f-base').value);
+}
+function fillClaudeOptions(s) {
+  $('f-claude-effort').value = ['low', 'medium', 'high', 'xhigh', 'max'].includes(s.effort) ? s.effort : 'high';
+  $('f-claude-web').checked = s.claude_web !== false;
+  $('f-claude-compaction').checked = s.claude_compaction !== false;
+  $('f-claude-fallbacks').checked = s.claude_fallbacks !== false;
+  $('f-claude-batch').checked = s.claude_batch === true;
+  $('f-claude-budget').value = String(Number(s.goal_task_budget) || 0);
+  renderClaudeOptions();
+}
+function claudePatch() {
+  if (!isClaudeBase($('f-base').value)) return {};
+  const budget = Math.max(0, Math.floor(Number($('f-claude-budget').value) || 0));
+  return {
+    effort: $('f-claude-effort').value || 'high',
+    claude_web: !!$('f-claude-web').checked,
+    claude_compaction: !!$('f-claude-compaction').checked,
+    claude_fallbacks: !!$('f-claude-fallbacks').checked,
+    claude_batch: !!$('f-claude-batch').checked,
+    goal_task_budget: budget,
+  };
+}
+function useClaude() {
+  if (!settingsOpen) return;
+  $('f-base').value = CLAUDE_BASE;
+  $('model-list').value = 'claude-opus-5-5';
+  $('f-key').value = '';   // a key for another service never travels to this one
+  $('chat-key-hint').textContent = 'Paste a Claude API key, or leave this empty if you ran "ant auth login" in a terminal. A key is stored securely on this device.';
+  $('f-base').dispatchEvent(new Event('input', { bubbles: true }));
+  $('model-list').dispatchEvent(new Event('input', { bubbles: true }));
+  $('f-key').focus();
+}
+$('f-base').addEventListener('input', renderClaudeOptions);
+$('btn-use-claude').addEventListener('click', useClaude);
+for (const id of ['f-claude-effort', 'f-claude-web', 'f-claude-compaction', 'f-claude-fallbacks', 'f-claude-batch', 'f-claude-budget']) {
+  $(id).addEventListener('change', () => settingsUI?.changed());
+  $(id).addEventListener('input', () => settingsUI?.changed());
+}
 async function loadFreeProviders() {
   const box = $('free-providers');
   if (!box || !window.muse?.freeProviders) return;
@@ -2593,6 +2640,7 @@ async function openSettings(tab) {
   $('f-base').value = s.base_url || '';
   $('f-key').value = s.api_key || '';
   $('model-list').value = s.model || '';
+  fillClaudeOptions(s);
   $('btn-eye').textContent = 'show';
   $('f-key').type = 'password';
   $('chat-key-hint').textContent = s.has_key
@@ -2725,6 +2773,7 @@ $('btn-save').addEventListener('click', async () => {
     embed_base_url: $('f-embed-base').value.trim(),
     embed_model: $('f-embed-model').value.trim(),
     ...($('f-embed-key').value.trim() ? { embed_api_key: $('f-embed-key').value.trim() } : {}),
+    ...claudePatch(),
   });
   if (!res.ok) {
     err.textContent = res.error;

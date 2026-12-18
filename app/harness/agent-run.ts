@@ -202,6 +202,9 @@ async function run(this: any, userText: string | null, opts: any = {}) {
           response = await this.sendWithMemory(memoryContext, controller.signal, tools, {
             onDelta: (text: string) => this.events({ type: 'delta', text }),
             onStreamReset: () => this.events({ type: 'stream_reset' }),
+            onServerTool: (name: string, input: any) => this.events({ type: 'info', text: name === 'web_search'
+              ? `Searched the web: ${String(input?.query || '').slice(0, 120)}`
+              : `Read ${String(input?.url || 'a web page').slice(0, 160)}` }),
           });
           break;
         } catch (error) {
@@ -278,7 +281,8 @@ async function run(this: any, userText: string | null, opts: any = {}) {
         }
         if (this._cancelRequested) throw Object.assign(new Error('User cancelled'), { name: 'AbortError' });
         await finishMemory(response.finish_reason === 'stop' ? null : 'partial_response');
-        this.history.push({ role: 'assistant', content: finalText });
+        const nativeReply = !continuations && Array.isArray(canon.native) && canon.native.length ? { _anthropic: canon.native } : {};
+        this.history.push({ role: 'assistant', content: finalText, ...nativeReply });
         this.persist();
         const ckComplete = ckpt();
         const runComplete = runFacts('complete', { turns: turn + 1 });

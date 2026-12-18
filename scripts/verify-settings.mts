@@ -135,6 +135,16 @@ app.whenReady().then(async()=>{try{
   await js("closeSettings();document.getElementById('chat-model-trigger').click()");await shot('narrow-models');
   assert.equal(await js("document.getElementById('model-menu-chat').getBoundingClientRect().right<=innerWidth"),true);
   assert.equal(await js("document.getElementById('model-menu-chat').getBoundingClientRect().top>=0"),true);
+  // Claude: Use Claude fills the connection and shows its options card.
+  await js("document.body.click();openSettings()");win.setContentSize(1280,820);await pause(450);
+  assert.equal(await js("document.getElementById('claude-options').hidden"),true,'Claude card stays hidden for other providers');
+  await js("document.getElementById('btn-use-claude').click()");await pause(150);
+  assert.equal(await js("document.getElementById('f-base').value"),'https://api.anthropic.com/v1');
+  assert.equal(await js("document.getElementById('claude-options').hidden"),false);
+  await js("document.getElementById('claude-options').scrollIntoView({block:'start'})");await shot('claude');
+  win.setContentSize(375,700);await pause(150);
+  await js("document.getElementById('f-claude-effort').scrollIntoView({block:'start'})");await shot('claude-narrow');
+  assert.equal(await js("document.getElementById('settings').scrollWidth<=document.getElementById('settings').clientWidth"),true,'Claude card should not overflow');
  }
  assert.deepEqual(errors,[],'Renderer console/load errors');console.log('PASS: native Settings preview '+output);win.destroy();app.exit(0);
 }catch(error){console.error(error);if(win)win.destroy();app.exit(1)}});

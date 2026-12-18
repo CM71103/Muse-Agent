@@ -1954,6 +1954,13 @@ ipcMain.handle('settings:get', async (e) => {
     temperature: cfg.llm.temperature,
     max_tokens: cfg.llm.max_tokens,
     context_tokens: cfg.llm.context_tokens,
+    is_claude: cfg.llm.provider === 'anthropic' || /^https:\/\/(?:[^/:@]+\.)?anthropic\.com(?:[:/]|$)/i.test(String(cfg.llm.base_url || '')),
+    effort: cfg.llm.effort || 'high',
+    claude_web: cfg.llm.claude_web !== false,
+    claude_compaction: cfg.llm.claude_compaction !== false,
+    claude_fallbacks: cfg.llm.claude_fallbacks !== false,
+    claude_batch: cfg.llm.claude_batch === true,
+    goal_task_budget: Number(cfg.llm.goal_task_budget) || 0,
     // embeddings: endpoint + model are user-visible; the key never leaves the vault
     embed_base_url: cfg.memory.embed_base_url || '',
     embed_model: cfg.memory.embed_model || '',
@@ -1988,6 +1995,11 @@ ipcMain.handle('settings:save', async (e, patch) => {
     if (typeof p.temperature === 'number') cfg.llm.temperature = p.temperature;
     if (typeof p.max_tokens === 'number') cfg.llm.max_tokens = p.max_tokens;
     if (typeof p.context_tokens === 'number') cfg.llm.context_tokens = p.context_tokens;
+    if (typeof p.effort === 'string') cfg.llm.effort = p.effort;
+    for (const key of ['claude_web', 'claude_compaction', 'claude_fallbacks', 'claude_batch']) {
+      if (typeof p[key] === 'boolean') cfg.llm[key] = p[key];
+    }
+    if (typeof p.goal_task_budget === 'number') cfg.llm.goal_task_budget = p.goal_task_budget;
     // embeddings (optional overrides; '' clears back to chat-endpoint fallback)
     if (typeof p.embed_base_url === 'string') cfg.memory.embed_base_url = p.embed_base_url.trim();
     if (typeof p.embed_model === 'string' && p.embed_model.trim()) cfg.memory.embed_model = p.embed_model.trim();

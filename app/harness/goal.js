@@ -158,7 +158,16 @@ function roundPrompt(goal, criteria, ledger, round, rounds) {
   ].join('\n');
 }
 
-async function runGoal({ agent, raw, commandId, systemExtra = '' }) {
+// While a goal runs, the agent marks itself so a Claude connection can pass
+// the goal's token budget with each request.
+async function runGoal(args) {
+  const agent = args && args.agent;
+  if (agent) agent._goalActive = true;
+  try { return await runGoalRounds(args); }
+  finally { if (agent) agent._goalActive = false; }
+}
+
+async function runGoalRounds({ agent, raw, commandId, systemExtra = '' }) {
   const say = (text) => agent.events({ type: 'message', text });
   const { goal, checks, rounds } = parseGoal(raw);
   if (!goal) { say(USAGE); return { text: USAGE, turns: 0 }; }

@@ -211,7 +211,7 @@ const BUNDLES = {
     'settings.workspace': 'Workspace',
     'settings.shortcuts': 'Shortcuts',
     'settings.connectTitle': 'Connect your model',
-    'settings.connectSub': 'Use any OpenAI-compatible endpoint.',
+    'settings.connectSub': 'Use Claude, or any OpenAI-compatible endpoint.',
     'settings.baseUrl': 'Base URL',
     'settings.baseUrlPlaceholder': 'https://api.example.com/v1',
     'settings.apiKey': 'API key',

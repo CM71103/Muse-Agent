@@ -19,7 +19,7 @@
 //   - output is capped so it survives the agent loop's 2000-char tool-result
 //     window without losing the actionable part.
 
-const { LlmClient } = require('./llm');
+const { createLlmClient } = require('./claude-llm');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -139,7 +139,7 @@ async function reviewText(cfg, text, opts = {}) {
     '---',
   ].join('\n');
 
-  const client = opts.client || new LlmClient(reviewerCfg(cfg));
+  const client = opts.client || createLlmClient(reviewerCfg(cfg));
   let reply;
   try {
     const res = await client.chat(
