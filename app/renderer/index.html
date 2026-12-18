@@ -1051,7 +1051,7 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
   </div>
   <nav class="navbar" aria-label="Primary">
     <div class="navbar-side left">
-      <button id="btn-history" type="button" aria-label="Show or hide the left panel" aria-controls="history" aria-expanded="true" title="Hide left panel (Ctrl B)">☰</button>
+      <button id="btn-history" type="button" aria-label="Show or hide the left panel" aria-controls="history" aria-expanded="true" title="Hide left panel (Ctrl B)" class="head-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9 4.5v15"/></svg></button>
       <button id="btn-settings" type="button" class="icon-btn" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 7 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3 14H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 7a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg></button>
       <span class="crumb" id="crumb" data-i18n="crumb.new">New session</span>
     </div>
@@ -1071,9 +1071,9 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
         <span class="tag" id="tag-sentinel" data-i18n="tag.safetyAsk">Safety: ask</span>
         <button id="btn-project">Attach folder</button>
         <button id="btn-leave-project" hidden>Leave project</button>
-        <button id="btn-workbench-toggle" aria-controls="workbench" aria-expanded="true" title="Hide right panel">Right panel</button>
-        <button id="btn-focus" aria-pressed="false" data-i18n="header.focus">Focus</button>
-        <button id="btn-export" data-i18n="header.export">Export</button>
+        <button id="btn-workbench-toggle" class="head-icon" aria-controls="workbench" aria-expanded="true" title="Hide right panel"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M15 4.5v15"/></svg><span class="sr-only">Right panel</span></button>
+        <button id="btn-focus" class="head-icon" aria-pressed="false" title="Focus mode: hide the side panels"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="sr-only" data-i18n="header.focus">Focus</span></button>
+        <button id="btn-export" class="head-icon" title="Export this conversation as Markdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg><span class="sr-only" data-i18n="header.export">Export</span></button>
       </div>
     </div>
     <div class="navbar-glow" aria-hidden="true"></div>
@@ -1570,5 +1570,6 @@ footer{background:transparent;padding:18px 26px 22px}.inputwrap{background:var(-
 <link rel="stylesheet" href="design-panel.css">
 <script src="lib/design-panel.js"></script>
 <link rel="stylesheet" href="revamp.css">
+<link rel="stylesheet" href="polish.css">
 <script src="lib/charts.js"></script>
 <script src="renderer.js"></script></body></html>

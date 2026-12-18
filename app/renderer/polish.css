@@ -1,0 +1,361 @@
+/* polish.css: the finish of a desktop app, loaded last.
+   revamp.css set the structure; this layer makes Muse read as one window
+   instead of three cards on a desk.
+
+   Reasons, one line each:
+   - Panes sit flush with hairline dividers: a desktop tool is one surface,
+     floating cards on a backdrop read as a web mockup. With a wallpaper the
+     panes float again, because then the gaps are where the picture shows.
+   - The sidebar is a shade off the centre pane, so the eye lands on the work.
+   - One header row: title, view tabs, then icon actions with tooltips and
+     hidden labels. Two rows of chrome pushed the conversation down.
+   - One type size for every sidebar row (13.5px, weight 500): mixed sizes made
+     the list look assembled rather than designed.
+   - The composer is one unit: the folder chooser is a quiet line under it and
+     the chevrons are drawn, not the letter-like glyph.
+   - The right panel drops its explainer line; its tabs already say what it is. */
+
+/* ---- one window: flush panes, hairline dividers ---- */
+
+body:not(.has-wallpaper) {
+  padding: 38px 0 0 0;
+  gap: 0;
+}
+body:not(.has-wallpaper) .history,
+body:not(.has-wallpaper) main,
+body:not(.has-wallpaper) #workbench {
+  border-radius: 0;
+  box-shadow: none;
+  border-top: 0;
+  border-bottom: 0;
+}
+body:not(.has-wallpaper) .history {
+  border-left: 0;
+  border-right: 1px solid var(--color-border-soft, var(--color-border));
+  background: color-mix(in srgb, var(--color-foreground) 3%, var(--glass-fill));
+}
+body:not(.has-wallpaper) main {
+  border-left: 0;
+  border-right: 0;
+}
+body:not(.has-wallpaper) #workbench {
+  border-right: 0;
+  border-left: 1px solid var(--color-border-soft, var(--color-border));
+  background: color-mix(in srgb, var(--color-foreground) 3%, var(--glass-fill));
+}
+
+/* The black menu band belonged to the old frame. In the plain themes the menu
+   bar now shares the sidebar's surface; themed bars (Windows 7, Retro, Shiva,
+   Krishna, the night themes) keep their own. */
+body:not([data-theme]) .menubar,
+body[data-theme="instrument"] .menubar {
+  background: color-mix(in srgb, var(--color-foreground) 3%, var(--color-background));
+  color: var(--color-foreground);
+  border-bottom: 1px solid var(--color-border-soft, var(--color-border));
+}
+body:not([data-theme]) .menubar .menubar-item,
+body[data-theme="instrument"] .menubar .menubar-item { color: var(--color-foreground); }
+body:not([data-theme]) .menubar .menubar-item:hover,
+body[data-theme="instrument"] .menubar .menubar-item:hover {
+  background: color-mix(in srgb, var(--color-foreground) 7%, transparent);
+}
+
+/* ---- the header: one row ---- */
+
+body main > .navbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 12px;
+  min-height: 48px;
+  height: auto;
+  padding: 0 10px;
+}
+/* The header glow was an empty grid child that opened a second row. */
+body main > .navbar .navbar-glow { display: none; }
+body main > .navbar { grid-template-rows: 48px; }
+body main > .navbar .navbar-side.left {
+  grid-column: 1; grid-row: 1;
+  display: flex; align-items: center; gap: 2px; min-width: 0;
+}
+body main > .navbar .nav-links {
+  grid-column: 2; grid-row: 1;
+  width: auto; max-width: none;
+  height: auto;
+  overflow: visible;
+  align-self: stretch;
+  display: flex; align-items: stretch;
+}
+body main > .navbar .nav-links button {
+  min-height: 48px;
+  padding: 0 12px;
+  margin-bottom: -1px;
+}
+body main > .navbar .navbar-side.right {
+  grid-column: 3; grid-row: 1;
+  display: flex; align-items: center; justify-content: flex-end; min-width: 0;
+}
+body main > .navbar .navbar-side.right .right { display: flex; align-items: center; gap: 2px; }
+body main > .navbar .crumb {
+  margin-left: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+body .navbar .head-icon,
+body .navbar #btn-settings {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-muted-fg);
+  cursor: pointer;
+}
+body .navbar .head-icon svg,
+body .navbar #btn-settings svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+body .navbar .head-icon:hover,
+body .navbar #btn-settings:hover {
+  background: color-mix(in srgb, var(--color-foreground) 7%, transparent);
+  color: var(--color-foreground);
+}
+body .navbar .head-icon:active,
+body .navbar #btn-settings:active { background: color-mix(in srgb, var(--color-foreground) 11%, transparent); }
+body .navbar .head-icon[aria-pressed="true"] { color: var(--color-primary); }
+body .navbar .head-icon:focus-visible,
+body .navbar #btn-settings:focus-visible {
+  outline: 2px solid var(--color-ring, var(--color-primary));
+  outline-offset: 1px;
+}
+
+/* ---- sidebar: one row style, nothing repeated ---- */
+
+@media (min-width: 761px) {
+  /* Search and focus already live in the rows below and in the menu bar. */
+  body .history > .rail-head { display: none; }
+}
+body .history .rail-nav-row,
+body .history .rail-item,
+body .history .project-create-trigger,
+body .history #btn-create-project,
+body .history #btn-learn-style {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-foreground);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  cursor: pointer;
+}
+body .history .rail-nav-row svg,
+body .history .rail-item svg,
+body .history .project-create-trigger svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--color-muted-fg);
+}
+body .history .rail-nav-row:hover,
+body .history .rail-item:hover,
+body .history .project-create-trigger:hover {
+  background: color-mix(in srgb, var(--color-foreground) 6%, transparent);
+}
+body .history .rail-nav-row:focus-visible,
+body .history .rail-item:focus-visible,
+body .history .project-create-trigger:focus-visible {
+  outline: 2px solid var(--color-ring, var(--color-primary));
+  outline-offset: -2px;
+}
+body .history .rail-nav-row.is-primary {
+  min-height: 36px;
+  margin-bottom: 8px;
+  justify-content: flex-start;
+  font-weight: 600;
+}
+/* The Projects page has its own search; a second one in the sidebar only
+   repeated it. */
+body .history #pinned-section .rail-search { display: none; }
+body .history .rail-status {
+  font-size: 11.5px;
+  color: var(--color-muted-fg);
+}
+
+/* Footer: the run mode as plain text with a status dot, the three health
+   lines kept thin. */
+body .history .rail-foot .switchrow,
+body .history .rail-foot #mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-foreground);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+body .history .rail-foot #mode-toggle::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-success, #2f8f5b);
+  flex: none;
+}
+body .history .rail-foot #mode-toggle[aria-pressed="false"]::before { background: var(--color-primary); }
+body .history .rail-foot #mode-toggle:hover { background: color-mix(in srgb, var(--color-foreground) 6%, transparent); }
+body .history .rail-foot .pip { height: 2px; }
+body .history .rail-foot .pips-labels i { font-size: 11px; font-style: normal; color: var(--color-muted-fg); }
+
+/* ---- composer: one unit ---- */
+
+body #composer .chev {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 8px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  font-size: 0;
+  opacity: .7;
+}
+body .composer-project .chev {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  font-size: 0;
+  opacity: .7;
+}
+body #composer #chat-model-trigger {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-foreground) 6%, transparent);
+  color: var(--color-foreground);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: none;
+  cursor: pointer;
+}
+body #composer #chat-model-trigger:hover { background: color-mix(in srgb, var(--color-foreground) 10%, transparent); }
+body #composer #chat-model-trigger:disabled { cursor: not-allowed; opacity: .6; }
+body #composer #btn-attach {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+body footer .composer-project {
+  width: auto;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  margin-top: 6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-muted-fg);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+body footer .composer-project:hover {
+  color: var(--color-foreground);
+  background: color-mix(in srgb, var(--color-foreground) 6%, transparent);
+}
+body footer .composer-project svg { width: 15px; height: 15px; }
+/* The keyboard hint is in Settings and the / menu; one line of safety note is
+   enough under the box. */
+body #send-hint { display: none; }
+
+/* ---- conversation ---- */
+
+/* The bubble's side already says who wrote it; the name stays for screen readers. */
+body .msg.user .who {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---- right panel ---- */
+
+body #workbench .inspector-hint { display: none; }
+body #workbench .inspector-heading strong { font-size: 13.5px; font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) {
+  body .navbar .head-icon,
+  body .history .rail-nav-row { transition: none; }
+}
+
+/* A grey bar ran down the left of each right-panel section: decoration, not
+   structure. The section heading and spacing already group the content. */
+body #workbench .wb-section::before { content: none; }
+
+/* The menu bar's search icon took the old dark band's light colour. */
+body:not([data-theme]) .menubar #btn-command-menubar,
+body[data-theme="instrument"] .menubar #btn-command-menubar { color: var(--color-muted-fg); }
+body:not([data-theme]) .menubar #btn-command-menubar:hover,
+body[data-theme="instrument"] .menubar #btn-command-menubar:hover { color: var(--color-foreground); }
+
+/* Instrument boxed each event note in its own bordered monospace cell; the
+   other themes show a plain time and text list, and so does this one now. */
+body[data-theme^="instrument"] #wb-log .wb-ev {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-family: var(--sans);
+  padding: 4px 0;
+}
+body[data-theme^="instrument"] #wb-log .wb-ev::before { content: none; }
+body[data-theme^="instrument"] #wb-log { border: 0; background: transparent; }
+
+/* Narrow windows: the side panels are drawers there, so Focus has nothing to
+   hide, and Export stays in the command list (Ctrl Shift E). Two fewer icons keep the tabs
+   from running off the edge. */
+@media (max-width: 760px) {
+  body main > .navbar { gap: 4px; padding: 0 4px; }
+  body main > .navbar #btn-focus,
+  body main > .navbar #btn-export { display: none; }
+  body main > .navbar .nav-links button { padding: 0 9px; }
+}
