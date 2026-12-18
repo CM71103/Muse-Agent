@@ -6,6 +6,7 @@ const vm=require('node:vm');
 const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../renderer.js'),'utf8');
 class Node {
+  get childNodes(){return this.children;} get firstChild(){return this.children[0]||null;}
   constructor(tag='div'){this.tagName=tag;this.children=[];this.style={};this.listeners={};this.value='';this._text='';this.disabled=false;this.hidden=false;this.classes=new Set();this.classList={add:(x)=>this.classes.add(x),remove:(x)=>this.classes.delete(x),contains:(x)=>this.classes.has(x),toggle:(x,on)=>{const v=on===undefined?!this.classes.has(x):on;v?this.classes.add(x):this.classes.delete(x);return v;}};const self=this;Object.defineProperty(this,'textContent',{get(){return self.children.length?self.children.map(c=>String(c.textContent??'')).join(''):self._text;},set(v){self._text=String(v);self.children=[];},configurable:true});}
   append(...n){for(const x of n){this.children.push(x);if(typeof x==='object')x.parent=this;}}
   prepend(n){this.children.unshift(n);n.parent=this;}
@@ -24,6 +25,7 @@ class Node {
 function setup(overrides={}) {
   const nodes=new Map();const document={activeElement:null,createElement:tag=>{const n=new Node(tag);n.doc=document;return n;},createElementNS:(ns,tag)=>{const n=new Node(tag);n.doc=document;n.namespaceURI=ns;return n;},createTextNode:text=>({textContent:text}),getElementById:id=>{if(!nodes.has(id)){const n=document.createElement('div');n.id=id;nodes.set(id,n);}return nodes.get(id);}};
   document.body=document.createElement('body');
+  document.createDocumentFragment=()=>document.createElement('fragment');
   document.querySelectorAll=(sel)=>document.body.querySelectorAll(sel);
   let event, approval, resolved, designOptions, projectChange;const designEvents=[];const muse={onAgentEvent:cb=>event=cb,onApprovalRequest:cb=>approval=cb,onApprovalResolved:cb=>resolved=cb,onProjectChange:cb=>projectChange=cb,onSessionReset:()=>{},onQuestion:()=>()=>{},onApprovalExpired:()=>()=>{},cancel:async()=>({ok:true}),answerQuestion:async()=>({ok:true}),getConfig:async()=>({llm:{model:'test'},hands:{enabled:false},sentinel:{mode:'ask'}}),memoryStatus:async()=>({enabled:false}),listSessions:async()=>[],reset:async()=>({ok:true}),...overrides};
   const visualMessageListeners=[];const window={muse,MuseDesign:{create:options=>{designOptions=options;return{busyChanged(){},setBusy:value=>designEvents.push({type:'busy',value}),agentEvent:value=>designEvents.push({type:value.type,name:value.name})};}},addEventListener:(name,fn)=>{if(name==='message')visualMessageListeners.push(fn);},confirm:()=>true,visualMessageListeners};
@@ -651,4 +653,28 @@ test('wallpaper buttons choose, report and remove the picture',async()=>{
  assert.equal(cleared,1);
  assert.equal(t.nodes.get('btn-wallpaper-clear').disabled,true);
  assert.match(t.nodes.get('wallpaper-status').textContent,/Picture removed/);
+});
+
+test('the Projects tab opens a projects page instead of scrolling the sidebar',async()=>{
+ let selected=null;
+ const t=setup({listProjects:async()=>[{id:'p1',name:'Website',description:'Landing page',folder:'D:\\work\\site'},{id:'p2',name:'Old idea',archived:true}],
+  selectProject:async id=>{selected=id;return {ok:true,name:'Website'};},getProjectScope:async()=>({ok:true,project:null,projectId:selected})});
+ const find=(n,cls,out=[])=>{if(String(n.className||'').split(' ').includes(cls))out.push(n);for(const c of n.children||[])find(c,cls,out);return out;};
+ const text=n=>(n.textContent||'')+(n.children||[]).map(text).join('');
+ let scrolled=0;t.nodes.get('project-search').scrollIntoView=()=>{scrolled++;};
+ t.nodes.get('transcript').children=[];// start from an empty chat: the fake page cannot move nodes into a fragment
+ t.nodes.get('nav-projects').click();await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
+ assert.equal(scrolled,0,'the sidebar is left where it was');
+ const page=t.nodes.get('transcript').children[0];
+ assert.equal(page.id,'projects-home');
+ let rows=find(page,'projects-row');
+ assert.equal(rows.length,1,'archived projects are hidden at first');
+ assert.match(text(rows[0]),/Website.*Landing page.*0 conversations · site/);
+ const toggle=find(page,'projects-archived-toggle')[0];
+ assert.equal(toggle.hidden,false);assert.match(toggle.textContent,/Show archived \(1\)/);
+ toggle.click();rows=find(page,'projects-row');
+ assert.match(text(rows[0]),/Old idea/);
+ toggle.click();
+ find(page,'projects-row')[0].click();await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
+ assert.equal(selected,'p1','a row opens its project');
 });

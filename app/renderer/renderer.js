@@ -110,7 +110,7 @@ function restoreChat() {
   while (chatSnapshot.firstChild) transcript.append(chatSnapshot.firstChild);
   chatSnapshot = null;
 }
-function resetTranscript() { closeStepGroup(); showThinking(false); clearStreamingMessage(); subagentUI?.reset(); openCards.clear(); transcript.replaceChildren(); transcriptMessages = []; chatSnapshot = null; pagesViewVisible = false; dashboardsViewVisible = false; renderEmpty(); }
+function resetTranscript() { closeStepGroup(); showThinking(false); clearStreamingMessage(); subagentUI?.reset(); openCards.clear(); transcript.replaceChildren(); transcriptMessages = []; chatSnapshot = null; pagesViewVisible = false; dashboardsViewVisible = false; projectsViewVisible = false; renderEmpty(); }
 function renderEmpty() {
   if (projectHomeVisible && activeProjectId) { renderProjectHome(); return; }
   if (transcript.children.length) return;
@@ -485,6 +485,9 @@ function clearEmpty() {
   projectHomeVisible = false;
   dashboardsViewVisible = false;
   pagesViewVisible = false;
+  projectsViewVisible = false;
+  const projectsHome = document.getElementById('projects-home');
+  if (projectsHome && projectsHome.parentNode) projectsHome.remove();
   const home = document.getElementById('project-home');
   if (home && home.parentNode) home.remove();
   const dash = document.getElementById('dashboards-home');
@@ -1625,6 +1628,7 @@ window.muse?.onQueueUpdate?.((state) => renderQueueChips((state && state.items) 
 /* ---------- dashboards view (live JSON dashboards — queries, not data) ---------- */
 let dashboardsViewVisible = false;
 let pagesViewVisible = false;
+let projectsViewVisible = false;
 let selectedDashboardId = null;
 
 const tr = (key, fallback) => (window.MuseI18n && typeof window.MuseI18n.t === 'function')
@@ -3740,15 +3744,16 @@ function setNav(name) {
 const NAV_ACTIONS = {
   chat: () => {
     if (memOpen) closeMemory();
-    const wasView = pagesViewVisible || dashboardsViewVisible;
-    pagesViewVisible = false; dashboardsViewVisible = false;
+    const wasView = pagesViewVisible || dashboardsViewVisible || projectsViewVisible;
+    pagesViewVisible = false; dashboardsViewVisible = false; projectsViewVisible = false;
     if (wasView) restoreChat();
     input.focus();
   },
-  projects: () => { if (memOpen) closeMemory(); if (activeProjectId) { projectHomeVisible = true; renderProjectHome(); } else { const s = document.getElementById('project-search'); if (s) { s.focus(); s.scrollIntoView?.({ block: 'nearest' }); } } },
+  // A page of its own in the centre panel; the sidebar list never moves.
+  projects: () => { if (memOpen) closeMemory(); pagesViewVisible = false; dashboardsViewVisible = false; projectsViewVisible = true; renderProjectsView(); },
   activity: () => { if (memOpen) closeMemory(); setWorkbenchCollapsed(false); const tab = $('wb-tab-activity'); if (tab) tab.click(); },
-  dashboards: () => { if (memOpen) closeMemory(); dashboardsViewVisible = true; renderDashboardsView(); },
-  pages: () => { if (memOpen) closeMemory(); pagesViewVisible = true; renderPagesView(); },
+  dashboards: () => { if (memOpen) closeMemory(); projectsViewVisible = false; dashboardsViewVisible = true; renderDashboardsView(); },
+  pages: () => { if (memOpen) closeMemory(); projectsViewVisible = false; pagesViewVisible = true; renderPagesView(); },
   memory: () => { openMemory(); },
 };
 for (const b of navBtns) b.addEventListener('click', () => { const name = (b.dataset && b.dataset.nav) || b.id.slice(4); setNav(name); const act = NAV_ACTIONS[name]; if (act) act(); });
@@ -4394,6 +4399,100 @@ function renderProjectHome() {
   const rows=document.createElement('div');
   const draw=()=>{rows.replaceChildren();const chats=sessionCache.filter(s=>s.projectId===p.id&&(s.title||'').toLowerCase().includes(search.value.toLowerCase()));for(const c of chats){const b=document.createElement('button');b.className='project-conversation';const t=document.createElement('span'),meta=document.createElement('small');t.textContent=c.title;meta.textContent=c.updatedAt?new Date(c.updatedAt).toLocaleDateString():'';b.append(t,meta);b.addEventListener('click',guarded(()=>loadSession(c)));rows.append(b);}if(!chats.length){const n=document.createElement('p');n.className='hint';n.textContent=search.value?'No matching conversations.':'No conversations yet. Start one above.';rows.append(n);}};
   search.addEventListener('input',draw);draw();home.append(top,actions,context,label,search,rows);transcript.append(home);
+}
+// Every project on one page: find one, open it, or start a new one.
+async function renderProjectsView() {
+  if (!projectsViewVisible) return;
+  stashChat();
+  transcript.replaceChildren();
+  const home = document.createElement('section');
+  home.id = 'projects-home'; home.className = 'dashboards-home projects-home';
+  const h = document.createElement('h1'); h.textContent = 'Projects';
+  const hint = document.createElement('p'); hint.className = 'dash-hint';
+  hint.textContent = 'A project keeps its own conversations, working folder and instructions together.';
+  const loading = document.createElement('p'); loading.className = 'dash-hint'; loading.textContent = 'Loading your projects…';
+  home.append(h, hint, loading);
+  transcript.append(home);
+  const scroller = $('mainlog');
+  if (scroller) scroller.scrollTop = 0;
+
+  let list = null, listError = null;
+  try { list = window.muse.listProjects ? await window.muse.listProjects() : projectCache; } catch (err) { listError = err; }
+  if (!projectsViewVisible) return;
+  home.replaceChildren(h, hint);
+  if (listError || !Array.isArray(list)) {
+    home.append(viewError('Could not read your projects. Nothing was changed.', listError || new Error('no project list'), () => renderProjectsView()));
+    return;
+  }
+  projectCache = list; renderProjects();
+
+  const create = document.createElement('form'); create.className = 'projects-create';
+  const nameLabel = document.createElement('label'); nameLabel.htmlFor = 'projects-new-name'; nameLabel.textContent = 'New project';
+  const nameRow = document.createElement('div'); nameRow.className = 'projects-create-row';
+  const name = document.createElement('input'); name.id = 'projects-new-name'; name.type = 'text'; name.maxLength = 80; name.placeholder = 'Name, for example Website redesign'; name.autocomplete = 'off';
+  const make = document.createElement('button'); make.type = 'submit'; make.className = 'primary'; make.textContent = 'Create project';
+  const createError = document.createElement('p'); createError.className = 'projects-create-error'; createError.setAttribute('role', 'alert');
+  nameRow.append(name, make); create.append(nameLabel, nameRow, createError);
+  name.addEventListener('input', () => { createError.textContent = ''; name.setAttribute('aria-invalid', 'false'); });
+  create.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (busy || loadingSession || currentApproval) { createError.textContent = 'Finish the current task first.'; return; }
+    const value = name.value.trim();
+    if (!value) { createError.textContent = 'Enter a project name.'; name.setAttribute('aria-invalid', 'true'); name.focus(); return; }
+    make.disabled = true; make.textContent = 'Creating…';
+    try {
+      const res = await window.muse.createProject(value);
+      if (!res || !res.ok) throw Error(res && res.error || 'Could not create project');
+      projectsViewVisible = false; await openProject(res.record.id);
+    } catch (error) { createError.textContent = error.message || 'Could not create project'; }
+    finally { make.disabled = false; make.textContent = 'Create project'; }
+  });
+
+  const active = list.filter(p => !p.archived);
+  const archived = list.filter(p => p.archived);
+  let showArchived = false;
+  const search = document.createElement('input'); search.type = 'search'; search.className = 'project-chat-search';
+  search.placeholder = 'Search projects'; search.setAttribute('aria-label', 'Search projects');
+  const rows = document.createElement('div'); rows.className = 'projects-rows';
+  const archivedToggle = document.createElement('button'); archivedToggle.type = 'button'; archivedToggle.className = 'projects-archived-toggle';
+  archivedToggle.hidden = !archived.length;
+  const draw = () => {
+    rows.replaceChildren();
+    archivedToggle.textContent = showArchived ? 'Show active projects' : `Show archived (${archived.length})`;
+    archivedToggle.setAttribute('aria-pressed', String(showArchived));
+    const q = search.value.trim().toLowerCase();
+    const shown = (showArchived ? archived : active).filter(p => !q || p.name.toLowerCase().includes(q) || String(p.description || '').toLowerCase().includes(q));
+    for (const p of shown) {
+      const chats = sessionCache.filter(s => s.projectId === p.id);
+      const row = document.createElement('button'); row.type = 'button';
+      row.className = 'projects-row' + (p.id === activeProjectId ? ' current' : '');
+      if (p.id === activeProjectId) row.setAttribute('aria-current', 'true');
+      const title = document.createElement('span'); title.className = 'projects-row-name'; title.textContent = p.name;
+      if (p.id === activeProjectId) { const now = document.createElement('span'); now.className = 'projects-row-now'; now.textContent = 'Open now'; title.append(now); }
+      const desc = document.createElement('span'); desc.className = 'projects-row-desc';
+      desc.textContent = p.description || 'No description';
+      const meta = document.createElement('span'); meta.className = 'projects-row-meta';
+      const folder = p.folder ? String(p.folder).replace(/[\\/]+$/, '').split(/[\\/]/).pop() : 'No folder';
+      meta.textContent = `${chats.length} ${chats.length === 1 ? 'conversation' : 'conversations'} · ${folder}` + (chats[0] ? ` · last ${relTimeOf(chats[0])}` : '');
+      if (p.folder) meta.title = p.folder;
+      row.append(title, desc, meta);
+      row.addEventListener('click', guarded(async () => { projectsViewVisible = false; await openProject(p.id); }));
+      rows.append(row);
+    }
+    if (!shown.length) {
+      const note = document.createElement('p'); note.className = 'dash-hint projects-empty';
+      note.textContent = q ? 'No project matches that search.'
+        : showArchived ? 'No archived projects.'
+        : 'No projects yet. Create one above to keep a piece of work, its folder and its conversations together.';
+      rows.append(note);
+    }
+  };
+  search.addEventListener('input', draw);
+  archivedToggle.addEventListener('click', () => { showArchived = !showArchived; draw(); });
+  const tools = document.createElement('div'); tools.className = 'projects-tools';
+  tools.append(search, archivedToggle);
+  draw();
+  home.append(create, tools, rows);
 }
 async function openProject(id, fresh = false) {
   if (busy || loadingSession || currentApproval) return;
